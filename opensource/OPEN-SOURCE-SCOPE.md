@@ -1,5 +1,6 @@
 # 开源范围（AC-13 U/V）
 
+> 2026-12-18 补充：心织桌面客户端已在独立公开仓库 <https://github.com/WeiXinTech/XinZhi_Desk> 开源（Apache-2.0 / CC-BY-4.0）；本仓库公开范围仍是下面的 CLI / Skill 与 opensource/ 发布资料。
 状态（S11，2026-12-18）：GitHub 公开仓库 <https://github.com/WeiXinTech/XinZhi_Tools> 已建立（干净公开导出，无内部历史）；许可与发布前检查已准备；**尚未执行 npm publish**（S12）。
 
 ## 本期只开源两件
@@ -24,10 +25,10 @@ CLI 与 SDK 同包：`packages/xinzhi-cli/` 的 `src/` 与 `dist/` 就是 `xinzh
 
 > 公开导出采用独立构建配置：根 `package.json` 带开发依赖（`typescript`、`tsx`、`@types/node`）与 workspace 脚本，`tsconfig.base.json` 提供编译配置。公开副本不导出 `apps/` 或内部 `packages/contracts`；`packages/xinzhi-cli/scripts/generate-schema-digest.mjs`、`sync-local-tools-release.mjs` 和两个 `project.json` 是 monorepo 内部集成脚本/配置，不随公开导出。为了不依赖内部站点副本，公开副本的 `packages/xinzhi-skill/scripts/build-skill.mjs` 把 `SKILL_APPS` 置空，只校验 CLI 包内的 `SKILL.md`。
 
-## 保持闭源（明确不公开）
+## 其他不公开内容
 
 - 平台服务端与 Web：`apps/**`（API、Web、平台管理、intelligent-space-web、platform-account-web 等）、`packages/contracts`、`packages/intelligent-space*`、`packages/platform-*`、`packages/web-*`、其余 `packages/**`；
-- 心织桌面客户端：`packages/desktop-*` 及桌面安装包、源码和发布物；
+- 心织桌面客户端的内部开发记录与未导出的内部资料（客户端公开源码在独立仓库 https://github.com/WeiXinTech/XinZhi_Desk ）；
 - 部署与运维：`deploy/**`、`config/**`、`.cnb.yml`、`Dockerfile`、compose 文件、`.env*`、`_wtx_ops/**`、`scripts/**`、`tools/**`；
 - 测试/内部文档：`tests/**`、`docs/**`、`integration/**`、根 `README.md`、`.agents`、`.codex`、`.opencode` 等；
 - 任何业务数据、真实组织/用户/任务/正文、凭据、token、内部 URL、部署配置、测试数据、`.artifacts`、`.desktop-build`、`node_modules`、构建缓存；
