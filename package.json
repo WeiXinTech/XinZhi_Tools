@@ -1,0 +1,19 @@
+{
+  "name": "xinzhi-tools",
+  "private": true,
+  "description": "心织开放工具集：xinzhi-cli 与 xinzhi Skill 的公开源码和发布资料",
+  "license": "SEE LICENSE IN LICENSE",
+  "workspaces": ["packages/xinzhi-xiezuo", "packages/xinzhi-skill"],
+  "scripts": {
+    "build": "npm run build -w @weixintech/xinzhi-cli && npm run build -w @weixintech/xinzhi-skill",
+    "test": "npm run test -w @weixintech/xinzhi-cli && npm run test -w @weixintech/xinzhi-skill",
+    "typecheck": "npm run typecheck -w @weixintech/xinzhi-cli && npm run typecheck -w @weixintech/xinzhi-skill",
+    "verify:open-source": "node opensource/scripts/verify-open-source.mjs --release"
+  },
+  "devDependencies": {
+    "@types/node": "^24.9.1",
+    "tsx": "4.22.4",
+    "typescript": "^5.9.3"
+  },
+  "engines": { "node": ">=22.14" }
+}

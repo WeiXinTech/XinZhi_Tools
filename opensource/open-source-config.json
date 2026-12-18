@@ -1,0 +1,143 @@
+{
+  "schemaVersion": 1,
+  "stage": "S11",
+  "status": "github-repository-created-npm-pending",
+  "note": "S11：GitHub 公开仓库 WeixinTech/XinZhi_Tools 已建立（干净导出）；repository.url 已设置，verify-open-source --release 通过。npmjs 账号/组织/2FA/包名现场核对待确认；尚未 npm publish（S12）。",
+  "legal": {
+    "codeLicense": "Apache-2.0",
+    "docsSkillLicense": "CC-BY-4.0",
+    "copyrightHolder": "重庆未心科技有限公司",
+    "copyrightYear": "2026"
+  },
+  "publicPackages": {
+    "cli": {
+      "name": "@weixintech/xinzhi-cli",
+      "version": "0.1.0",
+      "directory": "packages/xinzhi-xiezuo",
+      "license": "Apache-2.0",
+      "licenseFiles": [
+        "LICENSE",
+        "LICENSE-CC-BY-4.0"
+      ],
+      "noticeFiles": [
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md",
+        "TRADEMARK.md"
+      ],
+      "packAllowed": [
+        "package.json",
+        "README.md",
+        "SKILL.md",
+        "LICENSE",
+        "LICENSE-CC-BY-4.0",
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md",
+        "TRADEMARK.md",
+        "dist/**"
+      ]
+    },
+    "skill": {
+      "name": "@weixintech/xinzhi-skill",
+      "version": "0.1.0",
+      "directory": "packages/xinzhi-skill",
+      "license": "CC-BY-4.0",
+      "licenseFiles": [
+        "LICENSE",
+        "LICENSE-APACHE-2.0"
+      ],
+      "noticeFiles": [
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md",
+        "TRADEMARK.md"
+      ],
+      "packAllowed": [
+        "package.json",
+        "README.md",
+        "SKILL.md",
+        "references/*.md",
+        "LICENSE",
+        "LICENSE-APACHE-2.0",
+        "NOTICE.md",
+        "THIRD_PARTY_NOTICES.md",
+        "TRADEMARK.md"
+      ]
+    }
+  },
+  "publicRoots": [
+    "opensource",
+    "packages/xinzhi-xiezuo",
+    "packages/xinzhi-skill"
+  ],
+  "closedRoots": [
+    ".agents",
+    ".cnb.yml",
+    ".codex",
+    ".env.example",
+    ".env.local",
+    ".gitignore",
+    ".ide",
+    ".nx",
+    ".opencode",
+    ".tmp",
+    "Dockerfile",
+    "README.md",
+    "THIRD_PARTY_NOTICES.txt",
+    "apps",
+    "compose.local.yml",
+    "compose.test-env-host-storage.yml",
+    "compose.test-env-m4-target.yml",
+    "config",
+    "deploy",
+    "docs",
+    "integration",
+    "mise.toml",
+    "node_modules",
+    "nx.json",
+    "opencode.json",
+    "package-lock.json",
+    "package.json",
+    "playwright.config.mjs",
+    "playwright.existing-services.config.mjs",
+    "playwright.live.config.mjs",
+    "playwright.release-copy.config.mjs",
+    "scripts",
+    "tests",
+    "tools",
+    "tsconfig.base.json",
+    "_wtx_ops"
+  ],
+  "closedPackages": [
+    "packages/content-viewer",
+    "packages/contracts",
+    "packages/desktop-distribution",
+    "packages/desktop-downloads",
+    "packages/hub-runtime",
+    "packages/intelligent-space",
+    "packages/intelligent-space-workspace",
+    "packages/platform-account-ui",
+    "packages/platform-billing",
+    "packages/platform-data",
+    "packages/platform-gateway",
+    "packages/platform-identity",
+    "packages/platform-management",
+    "packages/platform-resources",
+    "packages/web-core",
+    "packages/web-ui"
+  ],
+  "publication": {
+    "npmRegistry": "https://registry.npmjs.org",
+    "npmAccess": "public",
+    "workflowFile": "publish-npm.yml",
+    "workflowTemplate": "opensource/workflows/publish-npm.yml",
+    "githubRepositoryUrl": "https://github.com/WeixinTech/XinZhi_Tools",
+    "githubOrganization": "WeixinTech",
+    "githubRepository": "XinZhi_Tools",
+    "githubReleaseTag": null,
+    "sequence": [
+      "S10",
+      "S11",
+      "S12"
+    ],
+    "repositoryStatus": "set-awaiting-s12-release"
+  }
+}

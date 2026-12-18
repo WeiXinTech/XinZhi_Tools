@@ -1,0 +1,49 @@
+{
+  "name": "@weixintech/xinzhi-cli",
+  "version": "0.1.0",
+  "description": "心织协作任务 SDK 与 xinzhi-cli —— 任务状态全景、按需正文读取与安全回写",
+  "xinzhi": {
+    "product": "xinzhi-cli",
+    "minimumCompatible": "0.1.0"
+  },
+  "type": "module",
+  "license": "Apache-2.0",
+  "engines": {
+    "node": ">=24.21.0 <25"
+  },
+  "bin": {
+    "xinzhi-cli": "./dist/cli.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "SKILL.md",
+    "LICENSE",
+    "LICENSE-CC-BY-4.0",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES.md",
+    "TRADEMARK.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && chmod +x dist/cli.js",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "TSX_TSCONFIG_PATH=tsconfig.json node --import tsx --test tests/*.test.mjs",
+    "prepack": "npm run build"
+  },
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WeixinTech/XinZhi_Tools.git"
+  }
+}

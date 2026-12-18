@@ -1,0 +1,33 @@
+{
+  "name": "@weixintech/xinzhi-skill",
+  "version": "0.1.0",
+  "description": "心织 xinzhi Skill —— 接续协作任务的入口与领域参考（独立 SemVer）",
+  "type": "module",
+  "license": "CC-BY-4.0",
+  "xinzhi": {
+    "product": "xinzhi-skill",
+    "minimumCompatible": "0.1.0"
+  },
+  "files": [
+    "SKILL.md",
+    "references",
+    "README.md",
+    "LICENSE",
+    "LICENSE-APACHE-2.0",
+    "NOTICE.md",
+    "THIRD_PARTY_NOTICES.md",
+    "TRADEMARK.md"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "build": "node scripts/build-skill.mjs --write",
+    "typecheck": "node scripts/build-skill.mjs --check",
+    "test": "node scripts/build-skill.mjs --check && node --test tests/*.test.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/WeixinTech/XinZhi_Tools.git"
+  }
+}

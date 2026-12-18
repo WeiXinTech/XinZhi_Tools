@@ -1,0 +1,56 @@
+# xinzhi 开源发布资料（S11）
+
+本目录是 **xinzhi-cli（含随包 SDK）与 xinzhi Skill** 的开源许可、范围说明、发布清单和检查脚本。它不是完整的产品文档。GitHub 公开仓库已建立：<https://github.com/WeixinTech/XinZhi_Tools>。**尚未执行 npm publish**（属于 S12）；S11 的 GitHub 仓库已建立，npmjs 账号/组织/2FA/包名现场核对仍待确认。
+
+## 公开什么
+
+| 公开物 | 源目录 | npm 包 | 版本 | 主许可 |
+|---|---|---|---|---|
+| xinzhi-cli（含随包 SDK） | `packages/xinzhi-xiezuo/` | `@weixintech/xinzhi-cli` | 0.1.0 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
+| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.0 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
+
+服务端、Web、桌面客户端、其它产品、业务数据、凭据、部署配置**不开源**。完整边界、导出注意事项与发布顺序见 `OPEN-SOURCE-SCOPE.md`；机器可读范围见 `open-source-config.json`。
+
+## 目录
+
+| 文件 | 用途 |
+|---|---|
+| `LICENSE` / `LICENSE-CC-BY-4.0` | Apache-2.0（代码）与 CC-BY-4.0（文档、Skill 文本）全文 |
+| `NOTICE.md` | 版权、双许可范围与署名示例 |
+| `THIRD_PARTY_NOTICES.md` | 第三方依赖（无运行时依赖；构建/测试工具不随包分发） |
+| `TRADEMARK.md` | 商标和名称使用说明 |
+| `OPEN-SOURCE-SCOPE.md` | 公开/闭源范围、发布顺序、S11/S12 注意事项 |
+| `RELEASE-CHECKLIST.md` | S10→S11→S12 检查清单（含 trusted publishing、48 小时窗口、发布后对账） |
+| `open-source-config.json` | 公开包清单、公开/闭源目录、许可与发布配置（`githubRepositoryUrl` 已设置为 WeixinTech/XinZhi_Tools） |
+| `workflows/publish-npm.yml` | S12 公开仓库 `.github/workflows/publish-npm.yml` 的模板 |
+| `scripts/` | 开源就绪检查、敏感扫描、npm pack 审计、发布制品 SHA256、设置 repository.url |
+
+两个 npm 包目录内也有相同内容的 `LICENSE`、`NOTICE.md`、`THIRD_PARTY_NOTICES.md`、`TRADEMARK.md` 副本（以及另一种许可全文），随 npm tarball 分发。
+
+## 现在就能跑的检查
+
+```sh
+node opensource/scripts/verify-open-source.mjs      # 全套：元数据/许可/声明/范围/workflow/扫描/pack
+node opensource/scripts/scan-public-files.mjs       # 内网地址、凭据、私钥、禁止文件扫描
+node opensource/scripts/check-package-contents.mjs  # 两个包 npm pack 的实际文件清单
+node opensource/scripts/build-release-artifacts.mjs --out-dir .tmp/open-source-release
+node opensource/scripts/verify-open-source.mjs --release   # S11 设置 repository.url 之后的发布前门禁
+```
+
+- `repository.url` 已按用户确认的地址设置为 `https://github.com/WeixinTech/XinZhi_Tools`；`verify-open-source.mjs --release` 要求 0 pending / 0 fail，当前已通过。
+- 如仓库地址变更，重新运行 `node opensource/scripts/set-repository.mjs https://github.com/OWNER/REPO`。
+- `build-release-artifacts.mjs` 只收集并校验站点已生成的同批制品（`xinzhi-cli-<version>.tgz`、`xinzhi-SKILL.md`），写出 `SHA256SUMS` 与 `release-manifest.json`，不发布任何东西。
+
+## 当前状态（S11）
+
+- [x] 两个包的 `private: true` / `UNLICENSED` 已移除；`license` 分别为 `Apache-2.0` / `CC-BY-4.0`；`publishConfig.access = public`；`files` 带上许可与声明。
+- [x] Apache-2.0 / CC-BY-4.0 全文、`NOTICE.md`、`THIRD_PARTY_NOTICES.md`、`TRADEMARK.md`；包目录与 `opensource/` 副本一致。
+- [x] `files`/`npm pack` 审计：两个包含许可声明与包内容，不含源码、测试、环境文件、构建脚本或内部文件。
+- [x] 敏感扫描：公开范围（两个包 + `opensource/`）无内网地址、凭据、私钥、真实内部 ID 或禁止的构建/环境文件。
+- [x] `repository.url`：已设置为 <https://github.com/WeixinTech/XinZhi_Tools>。
+- [x] GitHub 组织 `WeixinTech` 的公开仓库 `XinZhi_Tools` 已建立，公开范围以干净导出导入（无内部 Git 历史）。
+- [x] 公开导出已通过独立 `npm ci`、build、test 与 `verify-open-source.mjs --release`。
+- [ ] npmjs 账号 / `@weixintech` 组织 / 2FA / 包名现场核对（未登录，待确认）。
+- [x] 尚未 npm publish、尚未配置 trusted publisher（S12）。
+
+未完成与风险（npmjs 现场核对、S12 实际发布）见 `RELEASE-CHECKLIST.md` 第 4 节。

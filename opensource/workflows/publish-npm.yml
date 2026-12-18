@@ -1,0 +1,72 @@
+# xinzhi-cli / xinzhi Skill — npm trusted publishing workflow（S12 模板）
+#
+# 目标位置：公开仓库的 .github/workflows/publish-npm.yml
+# Workflow filename 必须与 npmjs.com → 包的 Trusted Publisher 配置逐字一致：publish-npm.yml
+#
+# 前置（在 npmjs.com 完成，不在本文件）：
+#   1. 两个包都已先 bootstrap 建包（交互 2FA 或临时限权 granular token；两包同版本）。
+#   2. 两个包都已配置 GitHub Actions trusted publisher：
+#      Organization/user = 公开仓库所属 GitHub 组织；Repository = 公开仓库名；
+#      Workflow filename = publish-npm.yml；Allowed actions 显式允许 npm publish
+#      （只允许 npm stage publish 不是全自动发布，不够）。
+#   3. 新建 trusted publisher 后 48 小时内必须完成首次成功发布，过期需重新配置。
+#   4. package.json 的 repository.url 与公开仓库完全一致（用 set-repository.mjs 设置）。
+#
+# 顺序：本站下载先更新，GitHub Release 是最后一步（不再反向同步 CNB）。
+# 注意：由 GITHUB_TOKEN 创建的 GitHub Release 不会触发新的 workflow；请由有权限的人
+# 在 GitHub UI 手工发布 Release（非 GITHUB_TOKEN 身份），或改用 tag push / 人工触发。
+# 无长期 npm token：npm CLI 自动用 GitHub OIDC 交换短期凭据。
+# public repo + public package 时，npm 会自动生成 provenance，无需加 --provenance。
+name: publish-npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  publish:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout release tag
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.release.tag_name }}
+      - name: Setup Node (>= 22.14) and official npm registry
+        uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false
+      - name: Ensure npm CLI >= 11.5.1
+        run: |
+          npm install --global npm@11.21.3
+          npm --version
+      - name: Install dependencies
+        run: npm ci
+      - name: Open-source readiness gate
+        run: node opensource/scripts/verify-open-source.mjs --release
+      - name: Test xinzhi-cli
+        run: npm test --workspace @weixintech/xinzhi-cli
+      - name: Test xinzhi Skill
+        run: npm test --workspace @weixintech/xinzhi-skill
+      - name: Build xinzhi-cli
+        run: npm run build --workspace @weixintech/xinzhi-cli
+      - name: Publish @weixintech/xinzhi-cli (trusted publishing / OIDC)
+        run: npm publish --workspace @weixintech/xinzhi-cli --access public
+      - name: Publish @weixintech/xinzhi-skill (trusted publishing / OIDC)
+        run: npm publish --workspace @weixintech/xinzhi-skill --access public
+      - name: Verify both packages on the official npm registry
+        run: |
+          CLI_VERSION="$(node -p "require('./packages/xinzhi-xiezuo/package.json').version")"
+          SKILL_VERSION="$(node -p "require('./packages/xinzhi-skill/package.json').version")"
+          test "$CLI_VERSION" = "$SKILL_VERSION"
+          for PACKAGE in @weixintech/xinzhi-cli @weixintech/xinzhi-skill; do
+            npm view "$PACKAGE@$CLI_VERSION" version dist.tarball dist.integrity --json
+          done
+          npm view "@weixintech/xinzhi-cli@$CLI_VERSION" dist.attestations --json
+          npm view "@weixintech/xinzhi-skill@$CLI_VERSION" dist.attestations --json
