@@ -4,7 +4,7 @@
 
 ## 0. 硬边界（每一步都适用）
 
-- 只开源 xinzhi-cli（含随包 SDK）与 xinzhi Skill；服务端、Web、心织桌面、其他产品、业务数据、凭据、部署配置保持闭源。不能把整个 monorepo 或 CNB 内部仓库公开。
+- 本仓库只开源 xinzhi-cli（含随包 SDK）与 xinzhi Skill；心织桌面客户端在独立公开仓库 https://github.com/WeiXinTech/XinZhi_Desk 开源，源码不并入本仓库；服务端、Web、其他产品、业务数据、凭据、部署配置保持闭源。不能把整个 monorepo 或 CNB 内部仓库公开。
 - GitHub 使用 GitHub Free 组织 + public repo；新建干净公开库（不携带内部 `.git` 历史，不导入内网记录），组织名与仓库名由用户确认，禁止自行命名。安装包走 GitHub Releases，不进 Git。
 - npm 只发官方 registry `https://registry.npmjs.org`；TUNA/npmmirror 等只是下游只读镜像（延迟几分钟到数小时），不作发布目标，也不能据镜像判断最新版或需更新。
 - 发布顺序：CNB 开发验证 → 稳定定版 → 同一批制品与 SHA256 → 本站下载 → **GitHub 最后一步**（tag/Release）；不做双向同步。
