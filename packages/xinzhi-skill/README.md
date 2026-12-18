@@ -8,7 +8,7 @@
   - `SKILL.md`：入口，frontmatter 带 `name: xinzhi` 与独立 `version`；
   - `references/*.md`：按领域拆分的参考（写回/任务简报、模板、恢复与收尾），不拆成多个独立 Skill。
 - 生成的自包含单文件：`xinzhi-SKILL.md`（入口 + 全部 `references`，固定生成器 `scripts/build-skill.mjs` 产出）。文件头注释列 `skillVersion`、`sourceHash` 与每个源文件的 SHA-256。
-  - 三个 Web app 的静态下载 `/collaboration/local-tools/xinzhi-SKILL.md` 与 `packages/xinzhi-xiezuo/SKILL.md`（CLI 包内的 `SKILL.md`）都是同一份生成产物。
+  - 三个 Web app 的静态下载 `/collaboration/local-tools/xinzhi-SKILL.md` 与 `packages/xinzhi-cli/SKILL.md`（CLI 包内的 `SKILL.md`）都是同一份生成产物。
 - npm 包 `@weixintech/xinzhi-skill` 同版本包含**原样的** `SKILL.md` 与 `references/**`（逐文件 SHA-256 与规范源一致）。
 - 本站、GitHub Release、npm 三个来源同版本、同构建；平台/GitHub 下载 `xinzhi-SKILL.md`，npm 里是 `SKILL.md` + `references/`。
 - 安装位置：`skills/xinzhi/SKILL.md`（`references/` 同目录）。旧目录 `skills/xinzhi-xiezuo` 或旧文件 `xinzhi-xiezuo-SKILL.md` 是旧称：迁移到 `skills/xinzhi/SKILL.md` 后删除旧副本，避免重复加载。
@@ -35,7 +35,7 @@ node packages/xinzhi-skill/scripts/build-skill.mjs --write   # 重新生成自�
 ## 来源
 
 - 平台连接页「本地工具」：`xinzhi-cli` 与 `xinzhi-SKILL.md` 下载、SHA-256、最低兼容。
-- GitHub Release：本仓库 <https://github.com/WeixinTech/XinZhi_Tools> 的 Releases 将发布同版本的同批制品（待 S12 发布）。
+- GitHub Release：本仓库 <https://github.com/WeiXinTech/XinZhi_Tools> 的 Releases 将发布同版本的同批制品（待 S12 发布）。
 - npm：`@weixintech/xinzhi-skill`（与 `@weixintech/xinzhi-cli` 同版本发布）。
 
 ## 许可

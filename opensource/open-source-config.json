@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "stage": "S11",
   "status": "github-repository-created-npm-pending",
-  "note": "S11：GitHub 公开仓库 WeixinTech/XinZhi_Tools 已建立（干净导出）；repository.url 已设置，verify-open-source --release 通过。npmjs 账号/组织/2FA/包名现场核对待确认；尚未 npm publish（S12）。",
+  "note": "S11：GitHub 公开仓库 WeiXinTech/XinZhi_Tools 已建立（干净导出）；repository.url 已设置，verify-open-source --release 通过。npmjs 账号/组织/2FA/包名现场核对待确认；尚未 npm publish（S12）。",
   "legal": {
     "codeLicense": "Apache-2.0",
     "docsSkillLicense": "CC-BY-4.0",
@@ -13,7 +13,7 @@
     "cli": {
       "name": "@weixintech/xinzhi-cli",
       "version": "0.1.0",
-      "directory": "packages/xinzhi-xiezuo",
+      "directory": "packages/xinzhi-cli",
       "license": "Apache-2.0",
       "licenseFiles": [
         "LICENSE",
@@ -65,7 +65,7 @@
   },
   "publicRoots": [
     "opensource",
-    "packages/xinzhi-xiezuo",
+    "packages/xinzhi-cli",
     "packages/xinzhi-skill"
   ],
   "closedRoots": [
@@ -129,8 +129,8 @@
     "npmAccess": "public",
     "workflowFile": "publish-npm.yml",
     "workflowTemplate": "opensource/workflows/publish-npm.yml",
-    "githubRepositoryUrl": "https://github.com/WeixinTech/XinZhi_Tools",
-    "githubOrganization": "WeixinTech",
+    "githubRepositoryUrl": "https://github.com/WeiXinTech/XinZhi_Tools",
+    "githubOrganization": "WeiXinTech",
     "githubRepository": "XinZhi_Tools",
     "githubReleaseTag": null,
     "sequence": [

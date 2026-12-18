@@ -189,7 +189,7 @@ function checkLegalFiles() {
 function checkDocs() {
   const docs = {
     "opensource/README.md": ["xinzhi-cli", "xinzhi Skill", "verify-open-source.mjs", "S11", "S12"],
-    "opensource/OPEN-SOURCE-SCOPE.md": ["packages/xinzhi-xiezuo", "packages/xinzhi-skill", "apps/", "桌面", "S11", "S12"],
+    "opensource/OPEN-SOURCE-SCOPE.md": ["packages/xinzhi-cli", "packages/xinzhi-skill", "apps/", "桌面", "S11", "S12"],
     "opensource/RELEASE-CHECKLIST.md": ["S10", "S11", "S12", "trusted", "48", "SHA256", "npm publish --access public", "两个包"],
   };
   for (const [rel, needles] of Object.entries(docs)) {

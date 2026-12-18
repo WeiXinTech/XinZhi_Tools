@@ -62,7 +62,7 @@ jobs:
         run: npm publish --workspace @weixintech/xinzhi-skill --access public
       - name: Verify both packages on the official npm registry
         run: |
-          CLI_VERSION="$(node -p "require('./packages/xinzhi-xiezuo/package.json').version")"
+          CLI_VERSION="$(node -p "require('./packages/xinzhi-cli/package.json').version")"
           SKILL_VERSION="$(node -p "require('./packages/xinzhi-skill/package.json').version")"
           test "$CLI_VERSION" = "$SKILL_VERSION"
           for PACKAGE in @weixintech/xinzhi-cli @weixintech/xinzhi-skill; do

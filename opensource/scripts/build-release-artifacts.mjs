@@ -58,10 +58,10 @@ for (const name of [fileName, "xinzhi-SKILL.md"]) {
   files.push({ name, bytes, sha256, size: bytes.byteLength, source: copies[0] });
 }
 
-if (existsSync(join(ROOT, "packages/xinzhi-xiezuo/SKILL.md"))) {
-  const cliSkill = readFileSync(join(ROOT, "packages/xinzhi-xiezuo/SKILL.md"));
+if (existsSync(join(ROOT, "packages/xinzhi-cli/SKILL.md"))) {
+  const cliSkill = readFileSync(join(ROOT, "packages/xinzhi-cli/SKILL.md"));
   const appSkill = files.find((file) => file.name === "xinzhi-SKILL.md");
-  if (appSkill) must(cliSkill.equals(appSkill.bytes), "packages/xinzhi-xiezuo/SKILL.md 与站点 xinzhi-SKILL.md 不一致");
+  if (appSkill) must(cliSkill.equals(appSkill.bytes), "packages/xinzhi-cli/SKILL.md 与站点 xinzhi-SKILL.md 不一致");
 }
 
 if (problems.length > 0) {

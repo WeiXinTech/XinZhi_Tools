@@ -3,7 +3,7 @@
   "private": true,
   "description": "心织开放工具集：xinzhi-cli 与 xinzhi Skill 的公开源码和发布资料",
   "license": "SEE LICENSE IN LICENSE",
-  "workspaces": ["packages/xinzhi-xiezuo", "packages/xinzhi-skill"],
+  "workspaces": ["packages/xinzhi-cli", "packages/xinzhi-skill"],
   "scripts": {
     "build": "npm run build -w @weixintech/xinzhi-cli && npm run build -w @weixintech/xinzhi-skill",
     "test": "npm run test -w @weixintech/xinzhi-cli && npm run test -w @weixintech/xinzhi-skill",

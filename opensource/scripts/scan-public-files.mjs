@@ -107,7 +107,7 @@ const CONTENT_RULES = [
     id: "credential-assignment",
     description: "疑似硬编码口令/令牌",
     re: /(?:^|[^A-Za-z0-9_])(?:password|passwd|api[_-]?key|client[_-]?secret|access[_-]?token|refresh[_-]?token|secret[_-]?key)\s*[:=]\s*["'`][^"'`\s]{12,}["'`]/gim,
-    // packages/xinzhi-xiezuo/tests/sdk.test.mjs line "accessToken: \"cli-access-token\"":
+    // packages/xinzhi-cli/tests/sdk.test.mjs line "accessToken: \"cli-access-token\"":
     // a clearly synthetic placeholder used only against an in-process fake server.
     allow: [/["'`]cli-access-token["'`]/u],
   },

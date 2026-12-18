@@ -31,7 +31,7 @@ Skill 文本会以事实性引用方式提及下列公开标准，仅给出名�
 
 ## 生成内容
 
-- `packages/xinzhi-xiezuo/src/generated-schema.ts` 中的 `GENERATED_SCHEMA_DIGEST` 是平台自身 `/schema` 响应内容的 SHA-256，不含第三方代码。
+- `packages/xinzhi-cli/src/generated-schema.ts` 中的 `GENERATED_SCHEMA_DIGEST` 是平台自身 `/schema` 响应内容的 SHA-256，不含第三方代码。
 - 自包含的 `xinzhi-SKILL.md` 由 `packages/xinzhi-skill/` 的规范源生成，内容均为本项目原创。
 
 如后续新增第三方依赖或复制第三方内容，必须在发布前补充对应版权与许可声明，并重新运行开源发布检查。

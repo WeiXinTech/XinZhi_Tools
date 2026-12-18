@@ -1,28 +1,28 @@
 # 开源范围（AC-13 U/V）
 
-状态（S11，2026-12-18）：GitHub 公开仓库 <https://github.com/WeixinTech/XinZhi_Tools> 已建立（干净公开导出，无内部历史）；许可与发布前检查已准备；**尚未执行 npm publish**（S12）。
+状态（S11，2026-12-18）：GitHub 公开仓库 <https://github.com/WeiXinTech/XinZhi_Tools> 已建立（干净公开导出，无内部历史）；许可与发布前检查已准备；**尚未执行 npm publish**（S12）。
 
 ## 本期只开源两件
 
 | 公开物 | 仓库内源目录 | npm 包 | 版本 | 许可 |
 |---|---|---|---|---|
-| xinzhi-cli（含随包 SDK） | `packages/xinzhi-xiezuo/` | `@weixintech/xinzhi-cli` | 0.1.0 | 代码 Apache-2.0；文档/Skill 文本 CC-BY-4.0 |
+| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.0 | 代码 Apache-2.0；文档/Skill 文本 CC-BY-4.0 |
 | xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.0 | Skill 文本/文档 CC-BY-4.0；构建与测试脚本 Apache-2.0 |
 
-CLI 与 SDK 同包：`packages/xinzhi-xiezuo/` 的 `src/` 与 `dist/` 就是 `xinzhi-cli` 可执行入口和 SDK，不单独发布 SDK 包，也不单独承诺独立 SDK 的兼容性。
+CLI 与 SDK 同包：`packages/xinzhi-cli/` 的 `src/` 与 `dist/` 就是 `xinzhi-cli` 可执行入口和 SDK，不单独发布 SDK 包，也不单独承诺独立 SDK 的兼容性。
 
 ## 公开范围（允许导出与发布）
 
-1. `packages/xinzhi-xiezuo/`：CLI/SDK 源码、测试、README、自包含 SKILL.md、许可与声明；
+1. `packages/xinzhi-cli/`：CLI/SDK 源码、测试、README、自包含 SKILL.md、许可与声明；
 2. `packages/xinzhi-skill/`：Skill 规范源（`SKILL.md` + `references/*.md`）、生成器与测试、README、许可与声明；
 3. `opensource/`：许可与声明、本文、检查清单、检查脚本、发布 workflow 模板；
 4. 同版本的构建制品：`xinzhi-cli-0.1.0.tgz`、`xinzhi-SKILL.md`。它们由构建生成，走本站下载与 GitHub Releases，**不进入 Git 源码树**。
 
-公开仓库导出从以上范围取文件；导出时不带内部 `.git` 历史或内部记录。S11 已确认保持 `packages/xinzhi-xiezuo/`、`packages/xinzhi-skill/` 与 `opensource/` 的目录布局，并在公开导出根增加最小 `package.json`、`package-lock.json`、`tsconfig.base.json`、根 README、`.github/workflows/publish-npm.yml`。
+公开仓库导出从以上范围取文件；导出时不带内部 `.git` 历史或内部记录。S11 已确认保持 `packages/xinzhi-cli/`、`packages/xinzhi-skill/` 与 `opensource/` 的目录布局，并在公开导出根增加最小 `package.json`、`package-lock.json`、`tsconfig.base.json`、根 README、`.github/workflows/publish-npm.yml`。
 
-`packages/xinzhi-xiezuo/dist/` 同样是构建产物：不进 Git 源码树，但在 `npm publish`/`npm pack` 时由 `prepack` 重新构建并只把 `dist/**`（连同 README、SKILL 与许可声明）放进 npm 包。公开仓库不要提交 `dist`、tarball 或 `node_modules`。
+`packages/xinzhi-cli/dist/` 同样是构建产物：不进 Git 源码树，但在 `npm publish`/`npm pack` 时由 `prepack` 重新构建并只把 `dist/**`（连同 README、SKILL 与许可声明）放进 npm 包。公开仓库不要提交 `dist`、tarball 或 `node_modules`。
 
-> 公开导出采用独立构建配置：根 `package.json` 带开发依赖（`typescript`、`tsx`、`@types/node`）与 workspace 脚本，`tsconfig.base.json` 提供编译配置。公开副本不导出 `apps/` 或内部 `packages/contracts`；`packages/xinzhi-xiezuo/scripts/generate-schema-digest.mjs`、`sync-local-tools-release.mjs` 和两个 `project.json` 是 monorepo 内部集成脚本/配置，不随公开导出。为了不依赖内部站点副本，公开副本的 `packages/xinzhi-skill/scripts/build-skill.mjs` 把 `SKILL_APPS` 置空，只校验 CLI 包内的 `SKILL.md`。
+> 公开导出采用独立构建配置：根 `package.json` 带开发依赖（`typescript`、`tsx`、`@types/node`）与 workspace 脚本，`tsconfig.base.json` 提供编译配置。公开副本不导出 `apps/` 或内部 `packages/contracts`；`packages/xinzhi-cli/scripts/generate-schema-digest.mjs`、`sync-local-tools-release.mjs` 和两个 `project.json` 是 monorepo 内部集成脚本/配置，不随公开导出。为了不依赖内部站点副本，公开副本的 `packages/xinzhi-skill/scripts/build-skill.mjs` 把 `SKILL_APPS` 置空，只校验 CLI 包内的 `SKILL.md`。
 
 ## 保持闭源（明确不公开）
 
@@ -44,7 +44,7 @@ CLI 与 SDK 同包：`packages/xinzhi-xiezuo/` 的 `src/` 与 `dist/` 就是 `xi
 5. S12 最后一步才创建/推送干净的 GitHub 公开仓库、tag、GitHub Release；npm 两个包同版本发布；GitHub 不可达不影响正常使用，**不做双向同步**，不在 GitHub 日常开发；
 6. 连接页只显示两个下载入口（本站下载、GitHub Release），不显示 GitHub 源码/克隆链接；npm 安装命令只写在说明里。
 
-`repository.url` 已按用户确认地址设置为 <https://github.com/WeixinTech/XinZhi_Tools>；运行 `node opensource/scripts/set-repository.mjs <https://github.com/OWNER/REPO>` 可再次写入，并用 `verify-open-source.mjs --release` 复核。
+`repository.url` 已按用户确认地址设置为 <https://github.com/WeiXinTech/XinZhi_Tools>；运行 `node opensource/scripts/set-repository.mjs <https://github.com/OWNER/REPO>` 可再次写入，并用 `verify-open-source.mjs --release` 复核。
 
 ## 版权与许可
 

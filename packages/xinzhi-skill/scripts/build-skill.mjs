@@ -69,7 +69,7 @@ export function buildSelfContainedSkill(sources = loadSkillSources()) {
 
 export function skillTargets(root = fileURLToPath(new URL("../../..", import.meta.url))) {
   return [
-    join(root, "packages/xinzhi-xiezuo/SKILL.md"),
+    join(root, "packages/xinzhi-cli/SKILL.md"),
     ...SKILL_APPS.map(app => join(root, "apps", app, "public/collaboration/local-tools/xinzhi-SKILL.md")),
   ];
 }
