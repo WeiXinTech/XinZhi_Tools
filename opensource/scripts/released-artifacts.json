@@ -53,6 +53,24 @@
           }
         ]
       }
+    ],
+    "0.1.2": [
+      {
+        "channel": "site+github-release",
+        "observedAt": "2026-12-18T22:35:40.081Z",
+        "files": [
+          {
+            "name": "xinzhi-cli-0.1.2.tgz",
+            "sha256": "b08f5a0442c1fcdf33a92ad2a21b003fb87a1ce95a2d03fd3ad6b1a7f6d2fb14",
+            "size": 71970
+          },
+          {
+            "name": "xinzhi-SKILL.md",
+            "sha256": "531a99e526cdcc4ca800f30a7e4a12a6a9ed05d9b386cc4847711b20fe8e13c7",
+            "size": 15839
+          }
+        ]
+      }
     ]
   }
 }
