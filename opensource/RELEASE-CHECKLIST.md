@@ -1,6 +1,6 @@
 # 开源发布前检查清单（AC-13 / AC-14；S10 → S11 → S12）
 
-状态（S11，2026-12-18）：GitHub 组织 `WeiXinTech` / 公开仓库 <https://github.com/WeiXinTech/XinZhi_Tools> 已建立（干净公开导出），`repository.url` 已设置；独立 `npm ci`、build、test 与 `verify-open-source.mjs --release` 通过。2026-12-18 已发布 GitHub Release `v0.1.0`（附件与当前本站同哈希；`publish-npm` workflow 暂时 disabled）。npmjs 账号 / `@weixintech` 组织 / 2FA / 包名现场核对尚未确认；尚未 npm publish（S12）。
+状态（S11，2026-12-18）：GitHub 组织 `WeiXinTech` / 公开仓库 <https://github.com/WeiXinTech/XinZhi_Tools> 已建立（干净公开导出），`repository.url` 已设置；独立 `npm ci`、build、test 与 `verify-open-source.mjs --release` 通过。2026-12-18 已从改名后的 main 重新发布 GitHub Release `v0.1.0`（旧 Release/tag 已删除；CLI sha256 `655dad19…`、Skill `566a7441…`；当前站点下载仍旧、待重新部署后再核对同哈希；`publish-npm` workflow 暂时 disabled）。npmjs 账号 / `@weixintech` 组织 / 2FA / 包名现场核对尚未确认；尚未 npm publish（S12）。
 
 ## 0. 硬边界（每一步都适用）
 

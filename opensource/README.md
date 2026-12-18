@@ -1,6 +1,6 @@
 # xinzhi 开源发布资料（S11）
 
-本目录是 **xinzhi-cli（含随包 SDK）与 xinzhi Skill** 的开源许可、范围说明、发布清单和检查脚本。它不是完整的产品文档。GitHub 公开仓库已建立：<https://github.com/WeiXinTech/XinZhi_Tools>；GitHub Release `v0.1.0` 已发布（xinzhi-cli tgz、xinzhi-SKILL.md、SHA256SUMS，与本站当前下载同哈希）。**尚未执行 npm publish**；npmjs 账号/组织/2FA/包名现场核对仍待确认。
+本目录是 **xinzhi-cli（含随包 SDK）与 xinzhi Skill** 的开源许可、范围说明、发布清单和检查脚本。它不是完整的产品文档。GitHub 公开仓库已建立：<https://github.com/WeiXinTech/XinZhi_Tools>；GitHub Release `v0.1.0` 已于 2026-12-18 从改名后的 main 重新发布（xinzhi-cli tgz、xinzhi-SKILL.md、SHA256SUMS；CLI sha256 `655dad19…`、Skill `566a7441…`）。当前线上站点下载仍是改名前的上一批，待重新部署后再核对同哈希。**尚未执行 npm publish**；npmjs 账号/组织/2FA/包名现场核对仍待确认。
 
 ## 公开什么
 
