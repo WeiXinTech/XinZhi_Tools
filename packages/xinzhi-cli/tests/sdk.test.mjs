@@ -225,7 +225,7 @@ test("CLI reports missing progress text as a parameter error without touching ne
   assert.equal(payload.error.code, "PROGRESS_TEXT_REQUIRED");
   const version = spawnSync(process.execPath, ["--import", "tsx", cli, "--version"], { cwd: fileURLToPath(new URL("../../..", import.meta.url)), env, encoding: "utf8" });
   assert.equal(version.status, 0);
-  assert.match(version.stdout, /^xinzhi-cli 0\.1\.0/u);
+  assert.match(version.stdout, /^xinzhi-cli 0\.1\.2/u);
 });
 
 test("step content sends one workflow/content command with fetched labels and reports pin lag without updating the workflow", async () => {

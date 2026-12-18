@@ -13,7 +13,7 @@ test("canonical xinzhi Skill has an independently versioned entry plus cited ref
   const pkg = JSON.parse(readFileSync(join(skillRoot, "package.json"), "utf8"));
   assert.equal(pkg.name, "@weixintech/xinzhi-skill");
   assert.equal(pkg.version, sources.version);
-  assert.equal(pkg.xinzhi.minimumCompatible, "0.1.0");
+  assert.equal(pkg.xinzhi.minimumCompatible, "0.1.2");
   assert(pkg.files.includes("SKILL.md") && pkg.files.includes("references"));
   assert(sources.entry.startsWith("---\nname: xinzhi\nversion: "));
   assert.deepEqual(readdirSync(join(skillRoot, "references")).filter(name => name.endsWith(".md")).sort(),

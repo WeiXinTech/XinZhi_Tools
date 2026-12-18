@@ -1,6 +1,6 @@
 # 第三方与外部内容声明
 
-适用对象：xinzhi-cli（`@weixintech/xinzhi-cli`）与 xinzhi Skill（`@weixintech/xinzhi-skill`），版本 0.1.0。
+适用对象：xinzhi-cli（`@weixintech/xinzhi-cli`）与 xinzhi Skill（`@weixintech/xinzhi-skill`），版本 0.1.2。
 
 ## 运行时依赖
 

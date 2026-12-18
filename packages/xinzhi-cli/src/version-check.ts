@@ -12,6 +12,7 @@ export type InstallSource = ExplicitVersionSource | "git" | "unknown";
 export const RELEASE_MANIFEST_SCHEMA = "xinzhi-release-manifest-v1";
 export const VERSION_CACHE_SCHEMA = "xinzhi-version-cache-v1";
 export const VERSION_CHECK_SCHEMA = "xinzhi-version-check-v1";
+export const ARTIFACT_FINGERPRINT_SCHEMA = "xinzhi-artifact-fingerprint-v1";
 export const VERSION_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
 export const OFFICIAL_NPM_REGISTRY = "https://registry.npmjs.org";
 export const CLI_NPM_PACKAGE = "@weixintech/xinzhi-cli";
@@ -58,6 +59,20 @@ export interface VersionCacheFile {
   entries: Record<string, VersionCacheEntry>;
 }
 
+/** A fingerprint of the artifact that was installed (or first observed) for a version. */
+export interface ArtifactFingerprint {
+  version: string;
+  sha256: string;
+  source: ExplicitVersionSource;
+  fileName?: string;
+  recordedAt: string;
+}
+
+export interface ArtifactFingerprintFile {
+  schemaVersion: typeof ARTIFACT_FINGERPRINT_SCHEMA;
+  products: Partial<Record<XinzhiProduct, ArtifactFingerprint>>;
+}
+
 export interface ProductVersionStatus {
   product: XinzhiProduct;
   current: string;
@@ -66,6 +81,10 @@ export interface ProductVersionStatus {
   state: "current" | "update-available" | "upgrade-required" | "unknown";
   updateAvailable: boolean;
   incompatible: boolean;
+  /** Same version, different artifact sha256 than the recorded install fingerprint. */
+  artifactChanged: boolean;
+  installedArtifact: ArtifactFingerprint | null;
+  latestSha256: string | null;
   files: ReleaseFileRecord[];
   checkedAt: string | null;
   stale: boolean;
@@ -122,6 +141,56 @@ export class VersionSourceError extends Error {
 
 export function versionCachePath(): string {
   return join(configDir(), "version-cache.json");
+}
+
+export function artifactFingerprintPath(): string {
+  return join(configDir(), "artifact-fingerprints.json");
+}
+
+/** Never throws: a corrupt fingerprint file must not block ordinary commands. */
+export function loadArtifactFingerprints(): ArtifactFingerprintFile {
+  const empty: ArtifactFingerprintFile = { schemaVersion: ARTIFACT_FINGERPRINT_SCHEMA, products: {} };
+  try {
+    const raw = JSON.parse(readFileSync(artifactFingerprintPath(), "utf8")) as Partial<ArtifactFingerprintFile>;
+    if (!raw || typeof raw !== "object" || !raw.products || typeof raw.products !== "object") return empty;
+    for (const product of ["cli", "skill"] as const) {
+      const item = raw.products[product];
+      if (item && typeof item.version === "string" && typeof item.sha256 === "string"
+        && typeof item.source === "string" && typeof item.recordedAt === "string") {
+        empty.products[product] = { ...item, sha256: item.sha256.toLowerCase() };
+      }
+    }
+    return empty;
+  } catch {
+    return empty;
+  }
+}
+
+export function recordArtifactFingerprint(product: XinzhiProduct,
+  input: Omit<ArtifactFingerprint, "recordedAt"> & { recordedAt?: string }): void {
+  try {
+    const file = loadArtifactFingerprints();
+    const next: ArtifactFingerprint = { ...input, sha256: input.sha256.toLowerCase(),
+      recordedAt: input.recordedAt ?? new Date().toISOString() };
+    const existing = file.products[product];
+    if (existing && existing.version === next.version && existing.sha256 === next.sha256
+      && existing.source === next.source && existing.fileName === next.fileName) return;
+    file.products[product] = next;
+    const path = artifactFingerprintPath();
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+    writeFileSync(path, `${JSON.stringify(file, null, 2)}\n`, { mode: 0o600 });
+    try { chmodSync(path, 0o600); } catch { /* best effort */ }
+  } catch {
+    /* fingerprint writes are best effort; never block the caller */
+  }
+}
+
+/** The release file that represents a product's installable artifact. */
+export function releaseArtifactFile(product: XinzhiProduct, files: ReleaseFileRecord[]): ReleaseFileRecord | undefined {
+  const named = product === "cli"
+    ? files.find(file => /\.tgz$/iu.test(file.name))
+    : files.find(file => /(^|\/)xinzhi-SKILL\.md$/u.test(file.name));
+  return named ?? files[0];
 }
 
 function cacheKey(source: ExplicitVersionSource, product: XinzhiProduct, apiBase: string): string {
@@ -223,8 +292,17 @@ async function fetchJson(url: string, init: RequestInit, fetchImpl: FetchLike, t
   }
 }
 
+/** Resolve a platform static-file URL against the deployment base that hosts the API path. */
 function platformFileUrl(value: string, apiBase: string): string {
-  try { return new URL(value, new URL(apiBase).origin).toString(); } catch { return value; }
+  try {
+    const api = new URL(apiBase);
+    const segments = api.pathname.replace(/\/+$/u, "").split("/").filter(Boolean);
+    for (const suffix of ["v1", "collaboration", "api"]) {
+      if (segments.at(-1) === suffix) segments.pop();
+    }
+    const base = `${api.origin}${segments.length ? `/${segments.join("/")}` : ""}/`;
+    return new URL(value.replace(/^\/+/u, ""), base).toString();
+  } catch { return value; }
 }
 
 function mapLocalToolsCapabilities(local: unknown, apiBase: string): ReleaseManifest | undefined {
@@ -376,17 +454,28 @@ export function isGitCheckoutInstall(): boolean {
 }
 
 function evaluateProduct(product: XinzhiProduct, current: string, release: ReleaseRecord | undefined,
-  checkedAt: string | null, stale: boolean, warnings: string[]): ProductVersionStatus {
+  checkedAt: string | null, stale: boolean, warnings: string[], source: ExplicitVersionSource | undefined,
+  fingerprint: ArtifactFingerprint | undefined): ProductVersionStatus {
   const base = { product, current, latest: null as string | null, minimumCompatible: null as string | null,
     state: "unknown" as ProductVersionStatus["state"], updateAvailable: false, incompatible: false,
+    artifactChanged: false, installedArtifact: fingerprint ?? null, latestSha256: null as string | null,
     files: [] as ReleaseFileRecord[], checkedAt, stale };
   if (!release) return base;
-  if (!compareSemver(current, release.latest)) warnings.push(`${product} 当前版本 ${current} 不是合法 SemVer；无法自动比较`);
+  if (compareSemver(current, release.latest) === null) warnings.push(`${product} 当前版本 ${current} 不是合法 SemVer；无法自动比较`);
   const belowMinimum = isVersionBelow(current, release.minimumCompatible);
   const belowLatest = isVersionOlderThan(current, release.latest);
+  const latestSha256 = releaseArtifactFile(product, release.files ?? [])?.sha256?.trim().toLowerCase() ?? null;
+  const artifactChanged = Boolean(fingerprint && latestSha256 && fingerprint.version === current
+    && release.latest === current && fingerprint.sha256.toLowerCase() !== latestSha256);
+  if (artifactChanged) {
+    warnings.push(`${product === "cli" ? "xinzhi-cli" : "xinzhi Skill"} ${current} 同版本制品已变：`
+      + `上次记录 SHA-256 ${fingerprint!.sha256}（来源 ${fingerprint!.source}），当前来源 ${source} 为 ${latestSha256}。`
+      + "同一版本应只对应一个制品；请发布方升版本，确认后可用 xinzhi-cli upgrade 重新安装。");
+  }
   return { ...base, latest: release.latest, minimumCompatible: release.minimumCompatible, files: release.files,
-    updateAvailable: belowLatest && !belowMinimum, incompatible: belowMinimum,
-    state: belowMinimum ? "upgrade-required" : belowLatest ? "update-available" : "current" };
+    latestSha256, artifactChanged,
+    updateAvailable: (belowLatest || artifactChanged) && !belowMinimum, incompatible: belowMinimum,
+    state: belowMinimum ? "upgrade-required" : (belowLatest || artifactChanged) ? "update-available" : "current" };
 }
 
 function cachedManifestFor(source: ExplicitVersionSource, apiBase: string, now: number, allowStale: boolean): { manifest: ReleaseManifest; checkedAt: string; stale: boolean } | undefined {
@@ -465,10 +554,28 @@ export async function checkVersions(options: VersionCheckOptions = {}): Promise<
 
   const cliCurrent = options.cliCurrent ?? cliVersion();
   const skillCurrent = options.skillCurrent ?? process.env.XINZHI_SKILL_VERSION?.trim() ?? bundledSkillVersion();
+  const fingerprints = loadArtifactFingerprints().products;
+  const chosenSource = chosen?.manifest.source;
   const products = {
-    cli: evaluateProduct("cli", cliCurrent, chosen?.manifest.releases.cli, chosen?.checkedAt ?? null, chosen?.stale ?? false, warnings),
-    skill: evaluateProduct("skill", skillCurrent, chosen?.manifest.releases.skill, chosen?.checkedAt ?? null, chosen?.stale ?? false, warnings),
+    cli: evaluateProduct("cli", cliCurrent, chosen?.manifest.releases.cli, chosen?.checkedAt ?? null, chosen?.stale ?? false,
+      warnings, chosenSource, fingerprints.cli),
+    skill: evaluateProduct("skill", skillCurrent, chosen?.manifest.releases.skill, chosen?.checkedAt ?? null, chosen?.stale ?? false,
+      warnings, chosenSource, fingerprints.skill),
   };
+  // Record the installed-artifact baseline once it is confirmed by a fresh source.
+  // Never overwrite a differing fingerprint: that difference is the warning evidence.
+  if (chosen && !chosen.stale) {
+    for (const product of ["cli", "skill"] as const) {
+      const status = products[product];
+      const sha256 = status.latestSha256;
+      if (!sha256 || status.current !== status.latest || status.artifactChanged) continue;
+      const existing = status.installedArtifact;
+      if (existing && existing.version === status.current && existing.sha256 === sha256) continue;
+      const artifact = releaseArtifactFile(product, status.files);
+      recordArtifactFingerprint(product, { version: status.current, sha256, source: chosen.manifest.source,
+        ...(artifact?.name ? { fileName: artifact.name } : {}), recordedAt: generatedAt });
+    }
+  }
   const authoritative = Boolean(chosen) && chosen!.manifest.source === "platform" && failures.length === 0;
   if (!authoritative && chosen && failures.length > 0) {
     warnings.push("前序来源失败后得到的结果仅供参考；不据非平台来源宣布需要更新或兼容门槛。");
@@ -497,6 +604,7 @@ export function cachedVersionWarnings(options: { apiBase?: string; cliCurrent?: 
   const now = options.now ?? Date.now();
   const apiBase = options.apiBase?.replace(/\/+$/u, "") ?? "";
   const cache = loadVersionCache();
+  const fingerprints = loadArtifactFingerprints().products;
   const warnings: string[] = [];
   const find = (product: XinzhiProduct) => Object.values(cache.entries).find(entry =>
     entry.source === "platform" && entry.package === (product === "cli" ? "xinzhi-cli" : "xinzhi-skill")
@@ -508,6 +616,13 @@ export function cachedVersionWarnings(options: { apiBase?: string; cliCurrent?: 
       warnings.push(`xinzhi-cli ${current} 低于最低兼容版本 ${cliEntry.minimumCompatible}；不兼容写入会被服务端阻止。请运行 xinzhi-cli upgrade。`);
     } else if (isVersionOlderThan(current, cliEntry.latest)) {
       warnings.push(`xinzhi-cli 有新版本 ${cliEntry.latest}（当前 ${current}，仍兼容）；可运行 xinzhi-cli upgrade。`);
+    } else {
+      const latestSha256 = releaseArtifactFile("cli", cliEntry.files)?.sha256?.toLowerCase() ?? null;
+      const fingerprint = fingerprints.cli;
+      if (current === cliEntry.latest && latestSha256 && fingerprint?.version === current
+        && fingerprint.sha256 !== latestSha256) {
+        warnings.push(`xinzhi-cli ${current} 同版本制品已变（上次记录 ${fingerprint.sha256}，当前来源 ${latestSha256}）；可运行 xinzhi-cli upgrade 重新安装。`);
+      }
     }
   }
   const skillEntry = find("skill");
@@ -517,6 +632,13 @@ export function cachedVersionWarnings(options: { apiBase?: string; cliCurrent?: 
       warnings.push(`xinzhi Skill ${current} 低于最低兼容版本 ${skillEntry.minimumCompatible}；请运行 xinzhi-cli upgrade --skill --skill-file <当前 SKILL.md 路径>。`);
     } else if (isVersionOlderThan(current, skillEntry.latest)) {
       warnings.push(`xinzhi Skill 有新版本 ${skillEntry.latest}（当前 ${current}）；可运行 xinzhi-cli upgrade --skill --skill-file <当前 SKILL.md 路径>。`);
+    } else {
+      const latestSha256 = releaseArtifactFile("skill", skillEntry.files)?.sha256?.toLowerCase() ?? null;
+      const fingerprint = fingerprints.skill;
+      if (current === skillEntry.latest && latestSha256 && fingerprint?.version === current
+        && fingerprint.sha256 !== latestSha256) {
+        warnings.push(`xinzhi Skill ${current} 同版本制品已变（上次记录 ${fingerprint.sha256}，当前来源 ${latestSha256}）；可运行 xinzhi-cli upgrade --skill 重新安装。`);
+      }
     }
   }
   return warnings;

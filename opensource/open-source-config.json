@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "stage": "S11",
-  "status": "github-repository-created-npm-pending",
-  "note": "S11：GitHub 公开仓库 WeiXinTech/XinZhi_Tools 已建立（干净导出）；repository.url 已设置，verify-open-source --release 通过。npmjs 账号/组织/2FA/包名现场核对待确认；尚未 npm publish（S12）。",
+  "status": "github-repository-created-npm-cancelled",
+  "note": "2026-12-19 用户决定：npm 发布取消（没有 npm 账号，不发布 npm 包）。GitHub 公开仓库 WeiXinTech/XinZhi_Tools 已建立，repository.url 已设置；分发只走本站下载 + GitHub Release。",
   "legal": {
     "codeLicense": "Apache-2.0",
     "docsSkillLicense": "CC-BY-4.0",
@@ -12,7 +12,7 @@
   "publicPackages": {
     "cli": {
       "name": "@weixintech/xinzhi-cli",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "directory": "packages/xinzhi-cli",
       "license": "Apache-2.0",
       "licenseFiles": [
@@ -38,7 +38,7 @@
     },
     "skill": {
       "name": "@weixintech/xinzhi-skill",
-      "version": "0.1.0",
+      "version": "0.1.2",
       "directory": "packages/xinzhi-skill",
       "license": "CC-BY-4.0",
       "licenseFiles": [

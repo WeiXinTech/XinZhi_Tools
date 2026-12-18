@@ -11,6 +11,7 @@ import {
   XiezuoClient, checkVersions, compareSemver, isVersionBelow, cliVersion, bundledSkillVersion,
   skillVersionFromText, downloadVerifiedFile, verifyDownloadedBytes, fetchNpmManifest,
   fetchGithubReleaseManifest, OFFICIAL_NPM_REGISTRY, loadVersionCache, detectInstallSource, isGitCheckoutInstall,
+  loadArtifactFingerprints,
 } from "../src/index.ts";
 
 const repoRoot = fileURLToPath(new URL("../../..", import.meta.url));
@@ -45,12 +46,13 @@ function localTools(overrides = {}) {
 }
 
 test("CLI and Skill versions are independent and semver comparison is safe", () => {
-  assert.equal(cliVersion(), "0.1.0");
-  assert.equal(bundledSkillVersion(), "0.1.0");
+  assert.equal(cliVersion(), "0.1.2");
+  assert.equal(bundledSkillVersion(), "0.1.2");
   assert.equal(skillVersionFromText("---\nname: xinzhi\nversion: 1.2.3\n---\n"), "1.2.3");
   assert.equal(skillVersionFromText("no frontmatter"), undefined);
   assert.equal(compareSemver("0.1.0", "0.1.0"), 0);
   assert.equal(compareSemver("0.1.0", "0.2.0"), -1);
+  assert.equal(compareSemver("0.2.0", "0.1.0"), 1);
   assert.equal(compareSemver("1.0.0", "1.0.0-beta.1"), 1);
   assert.equal(compareSemver("not-a-version", "1.0.0"), null);
   assert.equal(isVersionBelow("0.0.9", "0.1.0"), true);
@@ -60,7 +62,9 @@ test("CLI and Skill versions are independent and semver comparison is safe", () 
 
 test("a source checkout is detected as git install (developer-managed, never auto-overwritten)", () => {
   const previous = process.env.XINZHI_INSTALL_SOURCE;
+  const previousHome = process.env.XINZHI_CLI_HOME;
   delete process.env.XINZHI_INSTALL_SOURCE;
+  process.env.XINZHI_CLI_HOME = mkdtempSync(join(tmpdir(), "xinzhi-git-install-"));
   try {
     assert.equal(isGitCheckoutInstall(), true, "tests run from the repository checkout");
     assert.equal(detectInstallSource(), "git");
@@ -68,6 +72,7 @@ test("a source checkout is detected as git install (developer-managed, never aut
     assert.equal(detectInstallSource(), "npm");
   } finally {
     if (previous === undefined) delete process.env.XINZHI_INSTALL_SOURCE; else process.env.XINZHI_INSTALL_SOURCE = previous;
+    if (previousHome === undefined) delete process.env.XINZHI_CLI_HOME; else process.env.XINZHI_CLI_HOME = previousHome;
   }
 });
 
@@ -85,7 +90,7 @@ test("requests always carry the CLI version and optionally the Skill version", a
 
   const legacy = new XiezuoClient({ apiBase: "http://collab.test/api/collaboration/v1", accessToken: "t", fetch: fetchImpl });
   await legacy.capabilities();
-  assert.equal(seen["x-xinzhi-cli-version"], "0.1.0");
+  assert.equal(seen["x-xinzhi-cli-version"], "0.1.2");
   assert.equal(seen["x-xinzhi-skill-version"], undefined, "Skill version is optional");
 });
 
@@ -151,6 +156,33 @@ test("platform version check uses a 24h cache, tolerates outage with stale/unkno
     assert.equal(timedOut.ok, false);
     assert.equal(timedOut.failures[0].code, "TIMEOUT");
     assert.equal(timedOut.products.cli.state, "unknown");
+  } finally {
+    if (previousHome === undefined) delete process.env.XINZHI_CLI_HOME; else process.env.XINZHI_CLI_HOME = previousHome;
+  }
+});
+
+test("platform download URLs keep a deployment path prefix and equal versions are valid SemVer", async () => {
+  const previousHome = process.env.XINZHI_CLI_HOME;
+  process.env.XINZHI_CLI_HOME = mkdtempSync(join(tmpdir(), "xinzhi-version-subpath-"));
+  try {
+    const apiBase = "https://beta.example.test/aigongzuotai/api/collaboration/v1";
+    const fetchImpl = async () => new Response(JSON.stringify(capabilitiesWith(localTools())), { status: 200 });
+    const now = Date.UTC(2026, 11, 18, 0, 0, 0);
+    const subpath = await checkVersions({ source: "platform", apiBase, fetch: fetchImpl, now, force: true,
+      cliCurrent: "0.1.0", skillCurrent: "0.1.0" });
+    assert.equal(subpath.products.cli.files[0].url,
+      "https://beta.example.test/aigongzuotai/collaboration/local-tools/xinzhi-cli-0.2.0.tgz");
+    assert.equal(subpath.products.skill.files[0].url,
+      "https://beta.example.test/aigongzuotai/collaboration/local-tools/xinzhi-SKILL.md");
+    const same = await checkVersions({ source: "platform", apiBase, fetch: fetchImpl, now: now + 1, force: true,
+      cliCurrent: "0.2.0", skillCurrent: "0.2.0" });
+    assert.equal(same.products.cli.state, "current");
+    assert.equal(same.products.skill.state, "current");
+    assert(!same.warnings.some(message => message.includes("不是合法 SemVer")));
+    const higher = await checkVersions({ source: "platform", apiBase, fetch: fetchImpl, now: now + 2, force: true,
+      cliCurrent: "0.3.0", skillCurrent: "0.3.0" });
+    assert.equal(higher.products.cli.state, "current", "a newer local version is not downgraded or reported as invalid");
+    assert(!higher.warnings.some(message => message.includes("不是合法 SemVer")));
   } finally {
     if (previousHome === undefined) delete process.env.XINZHI_CLI_HOME; else process.env.XINZHI_CLI_HOME = previousHome;
   }
@@ -330,5 +362,125 @@ test("CLI doctor/check read the 24h cache and upgrade --skill verifies then atom
     const gitRefusal = await runCli(["upgrade", "--yes", "--json"], { ...env, XINZHI_INSTALL_SOURCE: "git" });
     assert.equal(gitRefusal.status, 1);
     assert.match(gitRefusal.stderr, /GIT_INSTALL_MANUAL_UPDATE|源码\/git 安装/u);
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test("a same-version artifact change is detected from the recorded fingerprint and is not a false alarm when the hash is unchanged", async () => {
+  const previousHome = process.env.XINZHI_CLI_HOME;
+  process.env.XINZHI_CLI_HOME = mkdtempSync(join(tmpdir(), "xinzhi-artifact-fingerprint-"));
+  try {
+    const apiBase = "http://collab.test/api/collaboration/v1";
+    const now = Date.UTC(2026, 11, 19, 0, 0, 0);
+    let tools = localTools();
+    const fetchImpl = async () => new Response(JSON.stringify(capabilitiesWith(tools)), { status: 200 });
+
+    const first = await checkVersions({ source: "platform", apiBase, fetch: fetchImpl, now, force: true,
+      cliCurrent: "0.2.0", skillCurrent: "0.2.0" });
+    assert.equal(first.products.cli.state, "current");
+    assert.equal(first.products.cli.artifactChanged, false);
+    assert.equal(first.products.cli.updateAvailable, false);
+    assert(!first.warnings.some(message => message.includes("同版本制品已变")), "first observation records a baseline, not a warning");
+    const recorded = loadArtifactFingerprints().products.cli;
+    assert.equal(recorded.version, "0.2.0");
+    assert.equal(recorded.sha256, first.products.cli.latestSha256);
+    assert.equal(recorded.source, "platform");
+
+    // Same version, same hash: never report an update or a changed artifact.
+    const same = await checkVersions({ source: "platform", apiBase, fetch: fetchImpl, now: now + 1, force: true,
+      cliCurrent: "0.2.0", skillCurrent: "0.2.0" });
+    assert.equal(same.products.cli.state, "current");
+    assert.equal(same.products.cli.artifactChanged, false);
+    assert(!same.warnings.some(message => message.includes("同版本制品已变")));
+
+    // Same version, different hash: surface the change and keep the old fingerprint as evidence.
+    const changedBytes = Buffer.from("fake-cli-tarball-rebuilt");
+    tools = localTools();
+    tools.releases.cli.files[0].sha256 = sha256(changedBytes);
+    tools.releases.cli.files[0].size = changedBytes.byteLength;
+    const changed = await checkVersions({ source: "platform", apiBase, fetch: fetchImpl, now: now + 2, force: true,
+      cliCurrent: "0.2.0", skillCurrent: "0.2.0" });
+    assert.equal(changed.products.cli.latest, "0.2.0");
+    assert.equal(changed.products.cli.current, "0.2.0");
+    assert.equal(changed.products.cli.artifactChanged, true);
+    assert.equal(changed.products.cli.state, "update-available");
+    assert.equal(changed.products.cli.updateAvailable, true);
+    assert(changed.warnings.some(message => message.includes("同版本制品已变")), "the warning names the changed same-version artifact");
+    assert.equal(loadArtifactFingerprints().products.cli.sha256, recorded.sha256,
+      "a differing fingerprint is not overwritten by the changed manifest");
+  } finally {
+    if (previousHome === undefined) delete process.env.XINZHI_CLI_HOME; else process.env.XINZHI_CLI_HOME = previousHome;
+  }
+});
+
+test("CLI check warns on a same-version artifact change and upgrade re-installs instead of exiting as current", async () => {
+  const home = mkdtempSync(join(tmpdir(), "xinzhi-cli-artifact-change-"));
+  const skillDir = join(home, "skills", "xinzhi");
+  const skillPath = join(skillDir, "SKILL.md");
+  const { mkdirSync } = await import("node:fs");
+  mkdirSync(skillDir, { recursive: true });
+  const firstSkill = "---\nname: xinzhi\nversion: 0.2.0\n---\nfirst build\n";
+  const secondSkill = "---\nname: xinzhi\nversion: 0.2.0\n---\nsecond build\n";
+  writeFileSync(skillPath, firstSkill);
+  let skillPayload = firstSkill;
+  let currentTools = localTools({ skillText: skillPayload });
+  const server = createServer((request, response) => {
+    if (request.url === "/api/collaboration/v1/capabilities") {
+      response.setHeader("content-type", "application/json");
+      response.end(JSON.stringify(capabilitiesWith(currentTools)));
+    } else if (request.url === "/collaboration/local-tools/xinzhi-SKILL.md") {
+      response.setHeader("content-type", "text/markdown; charset=utf-8");
+      response.end(skillPayload);
+    } else {
+      response.statusCode = 404;
+      response.end(JSON.stringify({ error: { code: "NOT_FOUND" } }));
+    }
+  });
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  try {
+    const port = server.address().port;
+    const apiBase = `http://127.0.0.1:${port}/api/collaboration/v1`;
+    writeFileSync(join(home, "config.json"), JSON.stringify({ apiBase }));
+    const env = { XINZHI_CLI_HOME: home };
+
+    const baseline = await runCli(["check", "--json", "--skill-file", skillPath], env);
+    assert.equal(baseline.status, 0, baseline.stderr);
+    const baselineBody = JSON.parse(baseline.stdout);
+    assert.equal(baselineBody.products.skill.current, "0.2.0");
+    assert.equal(baselineBody.products.skill.state, "current");
+    assert.equal(baselineBody.products.skill.artifactChanged, false);
+    assert(!baselineBody.warnings.some(message => message.includes("同版本制品已变")));
+
+    // Same version + same hash: upgrade must still take the normal "already latest" exit.
+    const alreadyCurrent = await runCli(["upgrade", "--skill", "--skill-file", skillPath, "--yes", "--json"], env);
+    assert.equal(alreadyCurrent.status, 0, alreadyCurrent.stderr);
+    const alreadyCurrentBody = JSON.parse(alreadyCurrent.stdout);
+    assert.equal(alreadyCurrentBody.updated, false);
+    assert.equal(alreadyCurrentBody.current, "0.2.0");
+
+    skillPayload = secondSkill;
+    currentTools = localTools({ skillText: skillPayload });
+    const changed = await runCli(["check", "--json", "--skill-file", skillPath], env);
+    assert.equal(changed.status, 0, changed.stderr);
+    const changedBody = JSON.parse(changed.stdout);
+    assert.equal(changedBody.products.skill.current, "0.2.0");
+    assert.equal(changedBody.products.skill.latest, "0.2.0");
+    assert.equal(changedBody.products.skill.state, "update-available");
+    assert.equal(changedBody.products.skill.artifactChanged, true);
+    assert(changedBody.warnings.some(message => message.includes("同版本制品已变")));
+
+    // The old code returned early for state=current; a changed artifact must proceed to download+verify.
+    const upgraded = await runCli(["upgrade", "--skill", "--skill-file", skillPath, "--yes", "--json"], env);
+    assert.equal(upgraded.status, 0, upgraded.stderr);
+    const upgradedBody = JSON.parse(upgraded.stdout);
+    assert.equal(upgradedBody.updated, true);
+    assert.equal(upgradedBody.sha256, sha256(secondSkill));
+    assert.equal(readFileSync(skillPath, "utf8"), secondSkill);
+
+    const settled = await runCli(["check", "--json", "--skill-file", skillPath], env);
+    assert.equal(settled.status, 0, settled.stderr);
+    const settledBody = JSON.parse(settled.stdout);
+    assert.equal(settledBody.products.skill.state, "current");
+    assert.equal(settledBody.products.skill.artifactChanged, false);
+    assert(!settledBody.warnings.some(message => message.includes("同版本制品已变")));
   } finally { await new Promise(resolve => server.close(resolve)); }
 });

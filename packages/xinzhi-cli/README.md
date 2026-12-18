@@ -4,7 +4,7 @@
 
 ## 包与入口
 
-- 包名：`@weixintech/xinzhi-cli`（当前工作区包与对外 npm 包名一致）；配套的 `@weixintech/xinzhi-skill` 包在 `packages/xinzhi-skill/`。两个包当前均为 `0.1.0`，使用同一版本号，一起发布到 npm。
+- 包名：`@weixintech/xinzhi-cli`（当前工作区包与对外 npm 包名一致）；配套的 `@weixintech/xinzhi-skill` 包在 `packages/xinzhi-skill/`。两个包当前均为 `0.1.2`，使用同一版本号；**当前不发布 npm 包**（2026-12-19 用户决定：没有 npm 账号，npm 发布取消），分发走本站下载与 GitHub Release。
 - 唯一可执行入口：`xinzhi-cli`。本期协作命令都在 `xiezuo` 子命令组；登录、退出、配置等通用命令在顶层。
 - 入口再次确认：`xinzhi-cli xiezuo guide`、`xinzhi-cli xiezuo show <task>`、`xinzhi-cli xiezuo step show <step> --category input`。
 - 所有命令支持 `--json`，机器读取时 stdout 只有一份 JSON。需要大段正文时只接受 `--input-file` / `--process-file` / `--output-file` 或 `--text-file -`。
@@ -18,10 +18,10 @@ npm link -w @weixintech/xinzhi-cli   # 可选：把 xinzhi-cli 放入 PATH
 xinzhi-cli --help
 ```
 
-连接说明页的“本地工具”区块提供本包的 `xinzhi-cli-0.1.0.tgz` 与 `xinzhi-SKILL.md` 下载（只含工具与说明，不含账号、企业、任务数据或凭据；附 SHA-256 与大小）。下载后可：
+连接说明页的“本地工具”区块提供本包的 `xinzhi-cli-0.1.2.tgz` 与 `xinzhi-SKILL.md` 下载（只含工具与说明，不含账号、企业、任务数据或凭据；附 SHA-256 与大小）。下载后可：
 
 ```sh
-npm install --global ./xinzhi-cli-0.1.0.tgz
+npm install --global ./xinzhi-cli-0.1.2.tgz
 # 把 xinzhi-SKILL.md 安装为 Agent 的 skills/xinzhi/SKILL.md（旧 skills/xinzhi-xiezuo 请迁移并删除，避免重复加载）
 xinzhi-cli xiezuo guide --json
 xinzhi-cli xiezuo show <taskObjectId> --json
@@ -45,7 +45,7 @@ xinzhi-cli upgrade --skill --skill-file <SKILL.md> [--yes]     # 原子更新 Sk
 - 缓存文件位于配置目录 `version-cache.json`，TTL 24 小时；正常命令不联网，只可能读取缓存并打印提示（不阻塞）。`--version` / help 不读网络。`--offline` 只读缓存，`--refresh` 强制联网刷新。
 - 只有缓存缺失/过期、手动 `check`/`upgrade`、或服务端返回 `CLIENT_UPGRADE_REQUIRED` / `SCHEMA_DIGEST_MISMATCH` / `SCHEMA_DRIFT_UPGRADE_REQUIRED` 时才访问版本来源。超时、断网、5xx 只显示旧缓存或 `unknown`，不会被当作“需要更新”。
 - 每次请求带 `x-xinzhi-cli-version`（可选 `x-xinzhi-skill-version`）。服务端若判定低于 `minimumCompatible`，公共 HTTP 的写方法（非 GET/HEAD/OPTIONS，鉴权后判断）与 MCP 的非只读工具返回 `CLIENT_UPGRADE_REQUIRED`（HTTP 426 / MCP 工具错误结果）；GET/HEAD/OPTIONS 与 MCP 只读工具不拦；仍兼容的旧版只提示不阻断；不带版本头的旧客户端保持兼容。`schemaDigest` 漂移拦截继续有效。
-- 来源：默认当前部署平台清单（`/capabilities.localTools`）；`npm` 只读官方 `registry.npmjs.org`（镜像延迟只提示）；`github-release` 需显式 `--repository owner/repo` 或 `XINZHI_GITHUB_REPOSITORY`（或 GitHub API 返回的统一清单资产）。只有显式在 `config.json` 配置 `"fallbackSources": ["platform", "github-release", "npm"]` 才按顺序尝试；每次失败都保留在 `failures` 里，非平台来源的结果只作参考，不据以宣布必须更新。
+- 来源：默认当前部署平台清单（`/capabilities.localTools`）；`npm` 只读官方 `registry.npmjs.org`（当前没有 npm 包，仅保留为可选兼容来源；镜像延迟只提示）；`github-release` 需显式 `--repository owner/repo` 或 `XINZHI_GITHUB_REPOSITORY`（或 GitHub API 返回的统一清单资产）。只有显式在 `config.json` 配置 `"fallbackSources": ["platform", "github-release", "npm"]` 才按顺序尝试；每次失败都保留在 `failures` 里，非平台来源的结果只作参考，不据以宣布必须更新。
 - `installSource` 记录为 `platform` / `github-release` / `npm` / `git` / `unknown`；读不到=unknown，不猜。源码/git 安装由 doctor 识别，`upgrade` 不自动覆盖，会提示自行 `git pull` 后构建安装。
 - 根目录下运行源码时 `installSource` 为 `git`；测试或手工覆盖可用 `XINZHI_INSTALL_SOURCE` 或 `XINZHI_SKILL_FILE`。`--skill-file` 可直接指定正在读取的 SKILL.md，升级会先确认，不会静默覆盖。
 

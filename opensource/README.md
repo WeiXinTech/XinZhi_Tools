@@ -1,13 +1,13 @@
 # xinzhi 开源发布资料（S11）
 
-本目录是 **xinzhi-cli（含随包 SDK）与 xinzhi Skill** 的开源许可、范围说明、发布清单和检查脚本。它不是完整的产品文档。GitHub 公开仓库已建立：<https://github.com/WeiXinTech/XinZhi_Tools>；GitHub Release `v0.1.0` 已于 2026-12-18 从改名后的 main 重新发布（xinzhi-cli tgz、xinzhi-SKILL.md、SHA256SUMS；CLI sha256 `655dad19…`、Skill `566a7441…`）。当前线上站点下载仍是改名前的上一批，待重新部署后再核对同哈希。**尚未执行 npm publish**；npmjs 账号/组织/2FA/包名现场核对仍待确认。
+本目录是 **xinzhi-cli（含随包 SDK）与 xinzhi Skill** 的开源许可、范围说明、发布清单和检查脚本。它不是完整的产品文档。GitHub 公开仓库已建立：<https://github.com/WeiXinTech/XinZhi_Tools>；2026-12-18 已重发 GitHub Release `v0.1.0`（CLI sha256 `655dad19…`、Skill `566a7441…`）；2026-12-19 发布 `v0.1.2`（CLI sha256 `b08f5a04…`、Skill `531a99e5…`），与线上站点、capabilities 和 release-manifest 四面同哈希。**npm 发布已取消**（2026-12-19 用户决定：没有 npm 账号，不发布 npm 包）；原 npm 相关待办已撤回。
 
 ## 公开什么
 
 | 公开物 | 源目录 | npm 包 | 版本 | 主许可 |
 |---|---|---|---|---|
-| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.0 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
-| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.0 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
+| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.2 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
+| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.2 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
 
 服务端、Web、其它产品、业务数据、凭据、部署配置**不开源**；心织桌面客户端在独立公开仓库 [WeiXinTech/XinZhi_Desk](https://github.com/WeiXinTech/XinZhi_Desk) 开源，源码不并入本仓库。完整边界、导出注意事项与发布顺序见 `OPEN-SOURCE-SCOPE.md`；机器可读范围见 `open-source-config.json`。
 
@@ -50,7 +50,7 @@ node opensource/scripts/verify-open-source.mjs --release   # S11 设置 reposito
 - [x] `repository.url`：已设置为 <https://github.com/WeiXinTech/XinZhi_Tools>。
 - [x] GitHub 组织 `WeiXinTech` 的公开仓库 `XinZhi_Tools` 已建立，公开范围以干净导出导入（无内部 Git 历史）。
 - [x] 公开导出已通过独立 `npm ci`、build、test 与 `verify-open-source.mjs --release`。
-- [ ] npmjs 账号 / `@weixintech` 组织 / 2FA / 包名现场核对（未登录，待确认）。
-- [x] 尚未 npm publish、尚未配置 trusted publisher（S12）。
+- [x] **npm 发布已取消**（2026-12-19 用户决定：没有 npm 账号，不发布 npm 包）；npmjs 账号、trusted publisher、npm publish 均不再执行。
+- [x] 站点下载与 GitHub Release 两个入口继续有效。
 
-未完成与风险（npmjs 现场核对、S12 实际发布）见 `RELEASE-CHECKLIST.md` 第 4 节。
+npm 相关已撤回（历史清单与已取消标注见 `RELEASE-CHECKLIST.md` 顶部说明）。

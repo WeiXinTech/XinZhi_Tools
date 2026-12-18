@@ -1,6 +1,6 @@
 ---
 name: xinzhi
-version: 0.1.0
+version: 0.1.2
 description: 使用心织官方 xinzhi-cli 接续协作任务：从平台 writebackGuide 和任务状态全景恢复事实，按需读取单步正文，并在开始、有变化、完成时安全写回。适用于接手、继续、回报进展、更新正文/状态、跳过步骤及维护模板的任务。平台规范永远以 capabilities.writebackGuide 为准。
 ---
 

@@ -1,15 +1,15 @@
 ---
 name: xinzhi
-version: 0.1.0
+version: 0.1.2
 description: 使用心织官方 xinzhi-cli 接续协作任务：从平台 writebackGuide 和任务状态全景恢复事实，按需读取单步正文，并在开始、有变化、完成时安全写回。适用于接手、继续、回报进展、更新正文/状态、跳过步骤及维护模板的任务。平台规范永远以 capabilities.writebackGuide 为准。
 ---
 <!--
   xinzhi Skill — self-contained single-file build (entry + references)
-  skillVersion: 0.1.0
+  skillVersion: 0.1.2
   source: packages/xinzhi-skill/SKILL.md + references/*.md
-  sourceHash: sha256:9caa54eea694c79dd3242d2c3adc99d066674c180005a7d119dfccd056693739
+  sourceHash: sha256:275148e4de02f6a7e1512c2a6cec823c78fe2d67ea28b595d0985344ea358adc
   sourceFiles:
-    SKILL.md sha256:43b4bfba944c60e15f196ed827e0338c27cb45369ab2703620e7385cb711a9f5 bytes:6726
+    SKILL.md sha256:cc81948f5d8f2eceb67e47930c6db11cfe37f909a12c76aebdf8c1c8c3db926c bytes:6726
     references/recovery.md sha256:7972b2388eb296c57bf3c20c4d5358e80646d3f9a956b2235c4bfe062e388def bytes:2259
     references/templates.md sha256:7db4ec2bf591b327ae7d3e1613c75b6ab7f83f93a0f272a813851e2b2af7ec91 bytes:1687
     references/writeback.md sha256:d70181665ecb5e6ba2f1de681b8c1b42e53cfce2c8e24648e1ce08d63a207734 bytes:3946

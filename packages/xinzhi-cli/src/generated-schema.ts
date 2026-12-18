@@ -2,4 +2,4 @@
  * Regenerate after any server schema change: node --import tsx packages/xinzhi-cli/scripts/generate-schema-digest.mjs
  * When the live schema no longer matches this digest (and the user has not explicitly accepted it),
  * old-structure high-level writes are stopped and the SDK tells the user to upgrade. */
-export const GENERATED_SCHEMA_DIGEST = "9a20b3c370aa13d0e513f4d56f88650134a02ebf6b7f7ef924544a6cfc046d99";
+export const GENERATED_SCHEMA_DIGEST = "44e030d8dcd66b843e5afb05fbe296d5388e2868f703536d41a6aa1d8036d7f1";

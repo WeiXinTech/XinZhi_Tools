@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "description": "已公开可下载（本站下载 / GitHub Release）的 xinzhi 制品 SHA-256 指纹。同一版本只允许这些指纹；重新构建若同版本 SHA-256 不同，build-release-artifacts 与 verify-open-source --release 会失败并要求 bump 版本（不要覆盖已发布版本）。只追加，不改历史记录。0.1.0 的 site 与 github-release 两个不同值是 BUG-02 的历史现状，列出只为留存事实，不代表允许同版本多指纹；新版本发布后必须四面同哈希。",
+  "versions": {
+    "0.1.0": [
+      {
+        "channel": "site",
+        "observedAt": "2026-12-18",
+        "files": [
+          {
+            "name": "xinzhi-cli-0.1.0.tgz",
+            "sha256": "3b2b7418194851b94a57ba67e5ab8d70f5205dd9f0c2d4f01904c401f38b3867",
+            "size": 68342
+          },
+          {
+            "name": "xinzhi-SKILL.md",
+            "sha256": "566a7441e995df4cb6a8765eeed59bda6123d4693c5648a4011f841921600d5a",
+            "size": 15839
+          }
+        ]
+      },
+      {
+        "channel": "github-release",
+        "observedAt": "2026-12-18",
+        "files": [
+          {
+            "name": "xinzhi-cli-0.1.0.tgz",
+            "sha256": "655dad192a9fffa992b481086c44b6c5213359acc4dd023b968e5c4095cb6da9",
+            "size": 68387
+          },
+          {
+            "name": "xinzhi-SKILL.md",
+            "sha256": "566a7441e995df4cb6a8765eeed59bda6123d4693c5648a4011f841921600d5a",
+            "size": 15839
+          }
+        ]
+      }
+    ],
+    "0.1.1": [
+      {
+        "channel": "site",
+        "observedAt": "2026-12-19",
+        "files": [
+          {
+            "name": "xinzhi-cli-0.1.1.tgz",
+            "sha256": "4d61ed7851a04005762accdaf3861c36a33d5709635957295cd0d3e29302a28c",
+            "size": 68536
+          },
+          {
+            "name": "xinzhi-SKILL.md",
+            "sha256": "07b18cd6d63bdefc887c003d5449868bbedd9e56e72b392b8d9c8696263e1f8a",
+            "size": 15839
+          }
+        ]
+      }
+    ]
+  }
+}

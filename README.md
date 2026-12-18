@@ -8,10 +8,10 @@
 
 | 包 | 目录 | 版本 | 主要许可 |
 |---|---|---|---|
-| [`@weixintech/xinzhi-cli`](packages/xinzhi-cli/) | `packages/xinzhi-cli/` | 0.1.0 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
-| [`@weixintech/xinzhi-skill`](packages/xinzhi-skill/) | `packages/xinzhi-skill/` | 0.1.0 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
+| [`@weixintech/xinzhi-cli`](packages/xinzhi-cli/) | `packages/xinzhi-cli/` | 0.1.2 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
+| [`@weixintech/xinzhi-skill`](packages/xinzhi-skill/) | `packages/xinzhi-skill/` | 0.1.2 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
 
-xinzhi-cli 是协作任务的命令行入口与随包 SDK；xinzhi Skill 是独立的 Agent Skill（`SKILL.md` + `references/`）。两个包各自使用独立 SemVer，当前同为 `0.1.0`。
+xinzhi-cli 是协作任务的命令行入口与随包 SDK；xinzhi Skill 是独立的 Agent Skill（`SKILL.md` + `references/`）。两个包各自使用独立 SemVer，当前同为 `0.1.2`。
 
 ## 本地构建与检查
 
@@ -42,8 +42,8 @@ npm run verify:open-source
 - 公开仓库 `WeiXinTech/XinZhi_Tools` 已于 2026-12-18 建立（S11）。
 - `repository.url` 已指向本仓库；开源发布前门禁 `--release` 已通过。
 - **GitHub Release `v0.1.0` 已从当前 main 重新发布**：<https://github.com/WeiXinTech/XinZhi_Tools/releases/tag/v0.1.0>（xinzhi-cli tgz sha256 `655dad19…`、xinzhi-SKILL.md `566a7441…`、SHA256SUMS）。旧 `v0.1.0` Release/tag 已删除，新 tag 指向含 `packages/xinzhi-cli` 的 main 提交。
-- 说明：当前站点下载仍是改名前的上一批（CLI `3b2b7418…`），待重新部署后再核对与 Release 同哈希。
-- **尚未执行 npm publish**；npm 账号 / `@weixintech` 组织 / 2FA / 包名现场核对因 npm 官网当前访问风控暂缓。npm 双包发布与 trusted publishing 待账号条件恢复后继续；`publish-npm` workflow 暂时 disabled（发布前重新启用）。
+- **GitHub Release `v0.1.2` 已发布**（2026-12-19）：<https://github.com/WeiXinTech/XinZhi_Tools/releases/tag/v0.1.2>（xinzhi-cli tgz sha256 `b08f5a04…`、xinzhi-SKILL.md `531a99e5…`、SHA256SUMS、release-manifest.json）。线上站点、capabilities、GitHub Release 附件与 manifest 四面同哈希。
+- **npm 发布已取消**（2026-12-19 用户决定：没有 npm 账号，不发布 npm 包）；原 npm 相关待办已撤回。`publish-npm` workflow 暂时 disabled。
 - 发布顺序与硬边界见 [`opensource/RELEASE-CHECKLIST.md`](opensource/RELEASE-CHECKLIST.md)。
 
 ## 许可

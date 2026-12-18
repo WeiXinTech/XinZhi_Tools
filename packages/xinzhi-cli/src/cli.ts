@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
-  DEFAULT_CLIENT_ID, DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, configDir, defaultResourceFor, loadConfig, loadCredential,
+  DEFAULT_CLIENT_ID, DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, configDir, configuredAgent, defaultResourceFor, loadConfig, loadCredential,
   normalizeApiBase, removeCredential, saveConfig, saveCredential, type CliConfig, type StoredCredential,
 } from "./config.js";
 import { XiezuoClient, newOperationIdentity, type ShowResult, type StepReadResult } from "./client.js";
@@ -13,6 +13,7 @@ import { loginWithBrowser, refreshCredential } from "./oauth.js";
 import { bundledSkillVersion, cliVersion, readSkillFile, type XinzhiProduct } from "./version.js";
 import {
   checkVersions, cachedVersionWarnings, detectInstallSource, isGitCheckoutInstall, versionCachePath,
+  artifactFingerprintPath, recordArtifactFingerprint,
   type ExplicitVersionSource, type ProductVersionStatus, type VersionCheckReport,
 } from "./version-check.js";
 import { downloadVerifiedFile, replaceFileAtomically, UpgradeError } from "./upgrade.js";
@@ -115,8 +116,9 @@ async function contextFor(opts: Record<string, OptionValue>, options: { needOrg?
     catch (error) { throw new XinzhiXiezuoError("OAUTH_REAUTH_REQUIRED", "登录已过期且刷新失败，请重新运行 xinzhi-cli login。", { cause: error }); }
   }
   let organizationId = option(opts, "org")?.trim() || process.env.XINZHI_ORG_ID?.trim() || config.organizationId || undefined;
+  const agent = configuredAgent(config);
   if (options.needOrg && !organizationId) {
-    const probe = new XiezuoClient({ apiBase, accessToken: credential.accessToken });
+    const probe = new XiezuoClient({ apiBase, accessToken: credential.accessToken, agent, invocationChannel: "cli" });
     const organizations = await probe.organizations();
     if (organizations.items.length === 1) {
       organizationId = organizations.items[0]!.id;
@@ -128,6 +130,7 @@ async function contextFor(opts: Record<string, OptionValue>, options: { needOrg?
   }
   const client = new XiezuoClient({
     apiBase, organizationId, accessToken: credential.accessToken,
+    agent, invocationChannel: "cli",
     lastSeenSchemaDigest: config.schemaDigests?.[apiBase], acceptSchemaDrift: options.acceptSchemaDrift,
     cliVersion: cliVersion(), skillVersion: currentSkillVersion(opts).version,
     onWarning: message => process.stderr.write(`提示：${message}\n`),
@@ -248,9 +251,11 @@ function productSummaryLine(label: string, status: ProductVersionStatus): string
   if (status.state === "unknown") {
     return `${label} ${status.current} · 版本未知（来源不可达或无缓存，不影响正常使用）`;
   }
+  const sameVersionChanged = status.artifactChanged && status.latest === status.current;
   const suffix = status.state === "upgrade-required" ? "低于最低兼容版本，需升级（不兼容写入会被阻止）"
-    : status.state === "update-available" ? `有新版本 ${status.latest}（仍兼容，可升级）`
-      : `已是最新（${status.latest}）`;
+    : sameVersionChanged ? "同版本制品已变（版本没变但 SHA-256 不同，可重新安装）"
+      : status.state === "update-available" ? `有新版本 ${status.latest}（仍兼容，可升级）`
+        : `已是最新（${status.latest}）`;
   return `${label} ${status.current} · ${suffix}${status.minimumCompatible ? ` · 最低兼容 ${status.minimumCompatible}` : ""}`;
 }
 
@@ -272,6 +277,7 @@ function doctorDiagnostics(env: VersionCheckEnvironment): Record<string, unknown
   const legacy = env.resolvedSkill.legacy.filter(path => existsSync(path));
   return {
     configDir: configDir(), apiBase: env.apiBase ?? null, versionCachePath: versionCachePath(),
+    artifactFingerprintPath: artifactFingerprintPath(),
     installSource: env.installSource, gitCheckout: isGitCheckoutInstall(),
     skill: { version: env.skill.version, path: env.skill.path, origin: env.skill.origin,
       candidates: env.resolvedSkill.candidates, legacyPaths: legacy },
@@ -354,7 +360,7 @@ async function upgradeCommand(opts: Record<string, OptionValue>, json: boolean):
     throw new XinzhiXiezuoError("VERSION_UNKNOWN",
       `无法从 ${report.source} 获取版本清单；未下载、未写入。可换 --source platform|github-release|npm 重试，或稍后再试。`);
   }
-  if (status.state === "current") {
+  if (status.state === "current" && !status.artifactChanged) {
     emit(json, { product, current: status.current, latest: status.latest, updated: false, source: report.source },
       () => process.stdout.write(`${product === "cli" ? "xinzhi-cli" : "xinzhi Skill"} ${status.current} 已是最新版本。\n`));
     return 0;
@@ -374,19 +380,21 @@ async function upgradeCommand(opts: Record<string, OptionValue>, json: boolean):
   }
   const plan = {
     product, current: status.current, latest: status.latest, minimumCompatible: status.minimumCompatible,
-    source: report.source, installSource: env.installSource,
+    source: report.source, installSource: env.installSource, artifactChanged: status.artifactChanged,
     file: { name: file.name, url: file.url, sha256: file.sha256, size: file.size },
     ...(targetPath ? { target: targetPath } : { install: `npm install --global <下载的 ${file.name}>` }),
   };
+  const sameVersionChanged = status.artifactChanged && status.latest === status.current;
+  const changeNote = sameVersionChanged ? "（同版本制品已变，需重新安装）" : "";
   if (flag(opts, "dry-run")) {
     emit(json, { ...plan, dryRun: true, updated: false }, () => {
-      process.stdout.write(`将更新 ${product === "cli" ? "xinzhi-cli" : "xinzhi Skill"}：${status.current} → ${status.latest}\n来源：${report.source}\n文件：${file.name} · SHA-256 ${file.sha256 ?? "（仅 npm integrity）"}\n`);
+      process.stdout.write(`将更新 ${product === "cli" ? "xinzhi-cli" : "xinzhi Skill"}：${status.current} → ${status.latest}${changeNote}\n来源：${report.source}\n文件：${file.name} · SHA-256 ${file.sha256 ?? "（仅 npm integrity）"}\n`);
       if (targetPath) process.stdout.write(`目标：${targetPath}\n`);
     });
     return 0;
   }
   const approved = await confirmUpgrade(
-    `将更新 ${product === "cli" ? "xinzhi-cli" : "xinzhi Skill"} ${status.current} → ${status.latest}\n来源：${report.source} · 文件：${file.name}\nSHA-256：${file.sha256 ?? "（来源仅提供 npm integrity，将校验 sha512）"}`, opts);
+    `将更新 ${product === "cli" ? "xinzhi-cli" : "xinzhi Skill"} ${status.current} → ${status.latest}${changeNote}\n来源：${report.source} · 文件：${file.name}\nSHA-256：${file.sha256 ?? "（来源仅提供 npm integrity，将校验 sha512）"}`, opts);
   if (!approved) {
     emit(json, { ...plan, updated: false, cancelled: true }, () => process.stdout.write("已取消，未写入。\n"));
     return 0;
@@ -408,6 +416,8 @@ async function upgradeCommand(opts: Record<string, OptionValue>, json: boolean):
     if (skillMode) {
       const written = replaceFileAtomically(targetPath as string, downloaded);
       saveConfig({ ...loadConfig(), installSource: report.source, skillFile: written.path });
+      recordArtifactFingerprint("skill", { version: status.latest ?? status.current, sha256: downloaded.sha256,
+        source: report.source, fileName: file.name, recordedAt: new Date().toISOString() });
       emit(json, { ...plan, updated: true, path: written.path, sha256: downloaded.sha256 },
         () => process.stdout.write(`xinzhi Skill 已更新到 ${status.latest}：${written.path}\nSHA-256 ${downloaded.sha256}\n`));
       return 0;
@@ -420,6 +430,8 @@ async function upgradeCommand(opts: Record<string, OptionValue>, json: boolean):
         `下载与 SHA-256 校验通过，但 npm install -g 失败；可手动运行 npm install --global ${kept.path}`);
     }
     saveConfig({ ...loadConfig(), installSource: report.source });
+    recordArtifactFingerprint("cli", { version: status.latest ?? status.current, sha256: downloaded.sha256,
+      source: report.source, fileName: file.name, recordedAt: new Date().toISOString() });
     emit(json, { ...plan, updated: true, sha256: downloaded.sha256 },
       () => process.stdout.write(`xinzhi-cli 已更新到 ${status.latest}。\n`));
     return 0;
@@ -474,16 +486,26 @@ async function loginCommand(opts: Record<string, OptionValue>, json: boolean): P
     const url = new URL(redirectUri); url.port = port; redirectUri = url.toString();
   }
   const requestedOrg = option(opts, "org");
+  const agentBadgeOption = option(opts, "agent-badge-id");
+  const agentDisplayNameOption = option(opts, "agent-display-name");
   const credential = await loginWithBrowser({ apiBase, clientId, redirectUri, scope, resource, noBrowser: flag(opts, "no-browser"),
     announce: json ? url => process.stderr.write(`请在浏览器完成授权：\n${url}\n`) : undefined });
   saveCredential(credential);
-  saveConfig({ ...previous, apiBase, clientId, resource, scopes: scope, redirectUri,
-    ...(requestedOrg ? { organizationId: requestedOrg } : {}) });
+  const savedConfig: CliConfig = { ...previous, apiBase, clientId, resource, scopes: scope, redirectUri,
+    ...(requestedOrg ? { organizationId: requestedOrg } : {}) };
+  if (agentBadgeOption !== undefined) {
+    if (agentBadgeOption.trim()) savedConfig.agentBadgeId = agentBadgeOption.trim(); else delete savedConfig.agentBadgeId;
+  }
+  if (agentDisplayNameOption !== undefined) {
+    if (agentDisplayNameOption.trim()) savedConfig.agentDisplayName = agentDisplayNameOption.trim(); else delete savedConfig.agentDisplayName;
+  }
+  saveConfig(savedConfig);
   let organizations: { id: string; name: string }[] = [];
   let schemaDigest: string | undefined;
   const warnings: string[] = [];
   try {
     const client = new XiezuoClient({ apiBase, accessToken: credential.accessToken,
+      agent: configuredAgent(loadConfig()), invocationChannel: "cli",
       onWarning: message => warnings.push(message) });
     await client.verifySchema();
     schemaDigest = client.verifiedSchemaDigest;
@@ -500,11 +522,15 @@ async function loginCommand(opts: Record<string, OptionValue>, json: boolean): P
     warnings.push(`登录凭据已保存，但能力/企业发现失败：${error instanceof Error ? error.message : String(error)}`);
   }
   const finalConfig = loadConfig();
+  const finalAgent = configuredAgent(finalConfig);
   const payload = { authenticated: true, apiBase, resource, clientId, organizationId: finalConfig.organizationId ?? null,
+    agentBadgeId: finalAgent.badgeId ?? null, agentDisplayName: finalAgent.displayName ?? null,
     organizations, ...(schemaDigest ? { schemaDigest } : {}), warnings };
   emit(json, payload, () => {
     process.stdout.write(`登录成功：${apiBase}\n`);
     if (payload.organizationId) process.stdout.write(`已选择企业：${payload.organizationId}\n`);
+    if (finalAgent.badgeId) process.stdout.write(`当前 Agent 徽标：${finalAgent.badgeId}\n`);
+    if (finalAgent.displayName) process.stdout.write(`当前 Agent 显示名：${finalAgent.displayName}\n`);
     if (organizations.length > 1 && !requestedOrg) process.stdout.write(`可选企业：\n${organizations.map(item => `  ${item.name}  ${item.id}`).join("\n")}\n请在命令中加 --org <id> 或重新登录。\n`);
     for (const warning of warnings) process.stderr.write(`提示：${warning}\n`);
   });
@@ -799,8 +825,10 @@ async function configCommand(opts: Record<string, OptionValue>, json: boolean): 
   const config = loadConfig();
   const apiBase = (() => { try { return baseConfig(opts, config); } catch { return config.apiBase ?? null; } })();
   const credential = apiBase ? loadCredential(apiBase) : undefined;
+  const agent = configuredAgent(config);
   const payload = { configDir: configDir(), apiBase,
     organizationId: option(opts, "org") ?? config.organizationId ?? null, clientId: config.clientId ?? DEFAULT_CLIENT_ID,
+    agentBadgeId: agent.badgeId ?? null, agentDisplayName: agent.displayName ?? null,
     hasCredential: Boolean(credential), credentialExpiresAt: credential?.expiresAt ? new Date(credential.expiresAt).toISOString() : null };
   emit(json, payload, () => process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`));
   return 0;
@@ -810,7 +838,7 @@ function printHelp(): void {
   process.stdout.write(`xinzhi-cli ${packageVersion()} — 心织协作命令行
 
 用法：
-  xinzhi-cli login [--api-base <url>] [--org <id>] [--client-id <id>] [--scope <s>] [--redirect-port <port>] [--no-browser]
+  xinzhi-cli login [--api-base <url>] [--org <id>] [--client-id <id>] [--scope <s>] [--redirect-port <port>] [--no-browser] [--agent-badge-id <id>] [--agent-display-name <name>]
   xinzhi-cli logout [--api-base <url>]
   xinzhi-cli doctor [--source platform|github-release|npm] [--skill-file <path>] [--json]
   xinzhi-cli check [--source platform|github-release|npm] [--json]
@@ -835,6 +863,7 @@ function printHelp(): void {
 
 所有命令都支持 --json；--api-base 默认读取本地登录配置 / XINZHI_API_BASE，--org 默认读取配置 / XINZHI_ORG_ID。
 登录凭据仅保存在本机配置目录（默认 ~/.config/xinzhi-cli，可用 XINZHI_CLI_HOME 或 XDG_CONFIG_HOME 调整）。
+Agent 身份（仅展示/统计）：login 的 --agent-badge-id / --agent-display-name 写入本机默认，环境变量 XINZHI_AGENT_BADGE_ID / XINZHI_AGENT_DISPLAY_NAME 覆盖本次进程；每次请求自动带 x-wxt-agent-* 请求头。
 版本：xinzhi-cli 与 xinzhi Skill 各有独立 SemVer；doctor 先读 24h 本地缓存（--refresh 强制刷新，--offline 不联网），
 check 手动检查并可指定 --source；来源不可达/超时/5xx 只显示旧缓存或 unknown，不阻塞。npm 只读官方 registry。
 upgrade 会先展示来源与 SHA-256 并需确认（--yes 可免交互），下载校验后才写入；git 源码安装不自动覆盖。

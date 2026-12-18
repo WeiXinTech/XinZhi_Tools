@@ -6,6 +6,8 @@ import { XinzhiXiezuoError } from "./errors.js";
 export const DEFAULT_CLIENT_ID = "xinzhi-cli";
 export const DEFAULT_SCOPES = "collaboration:read:v2 collaboration:write:v2 offline_access";
 export const DEFAULT_REDIRECT_URI = "http://127.0.0.1:53682/callback";
+export const AGENT_BADGE_ID_ENV = "XINZHI_AGENT_BADGE_ID";
+export const AGENT_DISPLAY_NAME_ENV = "XINZHI_AGENT_DISPLAY_NAME";
 
 export interface CliConfig {
   apiBase?: string;
@@ -14,8 +16,33 @@ export interface CliConfig {
   resource?: string;
   scopes?: string;
   redirectUri?: string;
+  /** Default Agent badge id for this machine (login --agent-badge-id). */
+  agentBadgeId?: string;
+  /** Default Agent display name for agents not registered in the badge catalog. */
+  agentDisplayName?: string;
   schemaDigests?: Record<string, string>;
   [key: string]: unknown;
+}
+
+export interface ResolvedCliAgent {
+  badgeId?: string;
+  displayName?: string;
+}
+
+/**
+ * Environment variables describe the Agent for one CLI process and win over the
+ * local login default as a whole group (one Agent per process can still differ
+ * from the stored default). Empty values are treated as absent.
+ */
+export function configuredAgent(config: CliConfig, environment: NodeJS.ProcessEnv = process.env): ResolvedCliAgent {
+  const envBadgeId = environment[AGENT_BADGE_ID_ENV]?.trim();
+  const envDisplayName = environment[AGENT_DISPLAY_NAME_ENV]?.trim();
+  if (envBadgeId || envDisplayName) {
+    return { ...(envBadgeId ? { badgeId: envBadgeId } : {}), ...(envDisplayName ? { displayName: envDisplayName } : {}) };
+  }
+  const badgeId = typeof config.agentBadgeId === "string" ? config.agentBadgeId.trim() : "";
+  const displayName = typeof config.agentDisplayName === "string" ? config.agentDisplayName.trim() : "";
+  return { ...(badgeId ? { badgeId } : {}), ...(displayName ? { displayName } : {}) };
 }
 
 export interface StoredCredential {

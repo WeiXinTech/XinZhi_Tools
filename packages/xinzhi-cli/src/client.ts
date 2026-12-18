@@ -10,6 +10,16 @@ import { presentStatus, resolveAvailableStatus } from "./status.js";
 import { cliVersion } from "./version.js";
 
 export type FetchLike = typeof fetch;
+export type XiezuoInvocationChannel = "sdk" | "cli" | "http_api" | "api";
+export interface XiezuoAgentOptions {
+  /** Catalog badge id (for example `dsh`); wins over the display name. */
+  badgeId?: string;
+  /** Display-name fallback for an Agent not registered in the catalog. */
+  displayName?: string;
+  /** Aliases for the HTTP header names. */
+  agentBadgeId?: string;
+  agentDisplayName?: string;
+}
 const categories: readonly ContentCategory[] = ["input", "process", "output"];
 const defaultCategoryLabels: Record<ContentCategory, string> = { input: "任务主体", process: "任务执行方案", output: "交付物" };
 const defaultRangeBytes = 262_144;
@@ -30,6 +40,16 @@ export interface XiezuoClientOptions {
   cliVersion?: string;
   /** Optional SemVer of the Skill currently driving the Agent; sent when known. */
   skillVersion?: string;
+  /** Optional Agent identity sent on every request. Display/statistics only.
+   * A string is the badge id; an object may carry badgeId and/or displayName.
+   * Configure once here instead of per call. */
+  agent?: string | XiezuoAgentOptions;
+  /** Convenience aliases for the same default Agent identity. */
+  agentBadgeId?: string;
+  agentDisplayName?: string;
+  /** Optional invocation channel claim. The SDK defaults to `sdk`; the CLI
+   * uses `cli`; direct HTTP callers send their own header. */
+  invocationChannel?: XiezuoInvocationChannel;
   onWarning?: (message: string) => void;
 }
 
@@ -142,6 +162,9 @@ export class XiezuoClient {
   readonly apiBase: string;
   readonly organizationId?: string;
   readonly warnings: string[] = [];
+  readonly agentBadgeId?: string;
+  readonly agentDisplayName?: string;
+  readonly invocationChannel: XiezuoInvocationChannel;
   schemaDrift?: { previous: string; current: string; message: string };
   private accessToken: string;
   private readonly fetchImpl: FetchLike;
@@ -160,6 +183,12 @@ export class XiezuoClient {
     this.organizationId = options.organizationId;
     this.accessToken = options.accessToken;
     this.fetchImpl = options.fetch ?? fetch;
+    const declared = typeof options.agent === "string" ? { badgeId: options.agent } : options.agent ?? {};
+    const badgeId = (declared.badgeId ?? declared.agentBadgeId ?? options.agentBadgeId)?.trim();
+    const displayName = (declared.displayName ?? declared.agentDisplayName ?? options.agentDisplayName)?.trim();
+    this.agentBadgeId = badgeId || undefined;
+    this.agentDisplayName = displayName || undefined;
+    this.invocationChannel = options.invocationChannel ?? "sdk";
   }
 
   private warning(message: string) {
@@ -187,6 +216,9 @@ export class XiezuoClient {
       "x-xinzhi-cli-version": this.options.cliVersion ?? cliVersion(),
       ...(this.options.skillVersion ? { "x-xinzhi-skill-version": this.options.skillVersion } : {}),
     };
+    if (this.agentBadgeId) headers["x-wxt-agent-badge-id"] = this.agentBadgeId;
+    if (this.agentDisplayName) headers["x-wxt-agent-display-name"] = this.agentDisplayName;
+    headers["x-wxt-invocation-channel"] = this.invocationChannel === "api" ? "http_api" : this.invocationChannel;
     if (init.auth !== false) headers.authorization = `Bearer ${this.accessToken}`;
     if (init.withOrg !== false && this.organizationId) headers["x-wxt-organization-id"] = this.organizationId;
     if (init.body !== undefined) headers["content-type"] = "application/json";
