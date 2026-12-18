@@ -9,7 +9,7 @@
 | xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.0 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
 | xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.0 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
 
-服务端、Web、桌面客户端、其它产品、业务数据、凭据、部署配置**不开源**。完整边界、导出注意事项与发布顺序见 `OPEN-SOURCE-SCOPE.md`；机器可读范围见 `open-source-config.json`。
+服务端、Web、其它产品、业务数据、凭据、部署配置**不开源**；心织桌面客户端在独立公开仓库 [WeiXinTech/XinZhi_Desk](https://github.com/WeiXinTech/XinZhi_Desk) 开源，源码不并入本仓库。完整边界、导出注意事项与发布顺序见 `OPEN-SOURCE-SCOPE.md`；机器可读范围见 `open-source-config.json`。
 
 ## 目录
 
