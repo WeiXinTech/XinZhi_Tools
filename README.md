@@ -41,7 +41,7 @@ npm run verify:open-source
 
 - 公开仓库 `WeixinTech/XinZhi_Tools` 已于 2026-12-18 建立（S11）。
 - `repository.url` 已指向本仓库；开源发布前门禁 `--release` 已通过。
-- **尚未执行 npm publish**；npm 账号 / `@weixintech` 组织 / 2FA / 包名现场核对仍待确认。实际双包发布与 GitHub Release 属于 S12。
+- **尚未执行 npm publish**；npm 账号 / `@weixintech` 组织 / 2FA / 包名现场核对因 npm 官网当前访问风控暂缓（2026-12-18 用户同意先跳过）。实际双包发布、trusted publishing 与 GitHub Release 属于 S12，待账号条件恢复后继续。
 - 发布顺序与硬边界见 [`opensource/RELEASE-CHECKLIST.md`](opensource/RELEASE-CHECKLIST.md)。
 
 ## 许可
