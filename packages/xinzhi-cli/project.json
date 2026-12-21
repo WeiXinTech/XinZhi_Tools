@@ -1,0 +1,22 @@
+{
+  "name": "xinzhi-cli",
+  "projectType": "library",
+  "sourceRoot": "xinzhi-tools/packages/xinzhi-cli/src",
+  "targets": {
+    "build": {
+      "command": "npm run build -w @weixintech/xinzhi-cli",
+      "cache": false,
+      "outputs": [
+        "{projectRoot}/dist"
+      ]
+    },
+    "typecheck": {
+      "command": "npm run typecheck -w @weixintech/xinzhi-cli",
+      "cache": false
+    },
+    "validate": {
+      "command": "npm run typecheck -w @weixintech/xinzhi-cli && npm run test -w @weixintech/xinzhi-cli",
+      "cache": false
+    }
+  }
+}

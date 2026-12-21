@@ -213,6 +213,22 @@ export interface CollaborationResult {
   createdSteps?: { placementId: string; objectId: string; contentRevision: string }[];
   createdObjects?: { sourceObjectId: string; objectId: string; contentRevision: string }[];
   taskBriefReview?: { taskObjectIds: string[] };
+  warnings?: { code: string; objectId?: string; placementId?: string; message: string }[];
+  adoptionPreview?: {
+    structureMode: "KEEP" | "APPLY"; wouldCreateSteps?: number;
+    warnings?: { code: string; objectId?: string; placementId?: string; message: string }[];
+    previewToken: string; previewDigest: string; [key: string]: unknown;
+  };
+  ownershipRepairPreview?: {
+    schemaVersion: string; expectedWorkflowRevision: string; workflowVersionAfter: number;
+    placements: { placementId: string; oldObjectId: string; ownerObjectId: string; [key: string]: unknown }[];
+    previewToken: string; previewDigest: string; [key: string]: unknown;
+  };
+  ownershipRepair?: {
+    schemaVersion: string; workflowRevisionAfter: string;
+    placements: { placementId: string; oldObjectId: string; newObjectId: string; ownerObjectId: string; [key: string]: unknown }[];
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 

@@ -11,15 +11,6 @@ import { cliVersion } from "./version.js";
 
 export type FetchLike = typeof fetch;
 export type XiezuoInvocationChannel = "sdk" | "cli" | "http_api" | "api";
-export interface XiezuoAgentOptions {
-  /** Catalog badge id (for example `dsh`); wins over the display name. */
-  badgeId?: string;
-  /** Display-name fallback for an Agent not registered in the catalog. */
-  displayName?: string;
-  /** Aliases for the HTTP header names. */
-  agentBadgeId?: string;
-  agentDisplayName?: string;
-}
 const categories: readonly ContentCategory[] = ["input", "process", "output"];
 const defaultCategoryLabels: Record<ContentCategory, string> = { input: "任务主体", process: "任务执行方案", output: "交付物" };
 const defaultRangeBytes = 262_144;
@@ -40,13 +31,10 @@ export interface XiezuoClientOptions {
   cliVersion?: string;
   /** Optional SemVer of the Skill currently driving the Agent; sent when known. */
   skillVersion?: string;
-  /** Optional Agent identity sent on every request. Display/statistics only.
-   * A string is the badge id; an object may carry badgeId and/or displayName.
-   * Configure once here instead of per call. */
-  agent?: string | XiezuoAgentOptions;
-  /** Convenience aliases for the same default Agent identity. */
-  agentBadgeId?: string;
-  agentDisplayName?: string;
+  /** Optional task-list short brand name (1–8 Unicode chars, no whitespace). Display/statistics only. */
+  clientName?: string;
+  clientVersion?: string;
+  clientInstanceId?: string;
   /** Optional invocation channel claim. The SDK defaults to `sdk`; the CLI
    * uses `cli`; direct HTTP callers send their own header. */
   invocationChannel?: XiezuoInvocationChannel;
@@ -162,8 +150,9 @@ export class XiezuoClient {
   readonly apiBase: string;
   readonly organizationId?: string;
   readonly warnings: string[] = [];
-  readonly agentBadgeId?: string;
-  readonly agentDisplayName?: string;
+  readonly clientName?: string;
+  readonly clientVersion?: string;
+  readonly clientInstanceId?: string;
   readonly invocationChannel: XiezuoInvocationChannel;
   schemaDrift?: { previous: string; current: string; message: string };
   private accessToken: string;
@@ -183,11 +172,9 @@ export class XiezuoClient {
     this.organizationId = options.organizationId;
     this.accessToken = options.accessToken;
     this.fetchImpl = options.fetch ?? fetch;
-    const declared = typeof options.agent === "string" ? { badgeId: options.agent } : options.agent ?? {};
-    const badgeId = (declared.badgeId ?? declared.agentBadgeId ?? options.agentBadgeId)?.trim();
-    const displayName = (declared.displayName ?? declared.agentDisplayName ?? options.agentDisplayName)?.trim();
-    this.agentBadgeId = badgeId || undefined;
-    this.agentDisplayName = displayName || undefined;
+    this.clientName = options.clientName?.trim() || undefined;
+    this.clientVersion = options.clientVersion?.trim() || undefined;
+    this.clientInstanceId = options.clientInstanceId?.trim() || undefined;
     this.invocationChannel = options.invocationChannel ?? "sdk";
   }
 
@@ -216,8 +203,11 @@ export class XiezuoClient {
       "x-xinzhi-cli-version": this.options.cliVersion ?? cliVersion(),
       ...(this.options.skillVersion ? { "x-xinzhi-skill-version": this.options.skillVersion } : {}),
     };
-    if (this.agentBadgeId) headers["x-wxt-agent-badge-id"] = this.agentBadgeId;
-    if (this.agentDisplayName) headers["x-wxt-agent-display-name"] = this.agentDisplayName;
+    // Fetch header values are ByteStrings: send UTF-8 percent-encoded ASCII;
+    // the server decodes exactly once before NFKC/length validation.
+    if (this.clientName) headers["x-wxt-client-name"] = encodeURIComponent(this.clientName);
+    if (this.clientVersion) headers["x-wxt-client-version"] = this.clientVersion;
+    if (this.clientInstanceId) headers["x-wxt-client-instance-id"] = this.clientInstanceId;
     headers["x-wxt-invocation-channel"] = this.invocationChannel === "api" ? "http_api" : this.invocationChannel;
     if (init.auth !== false) headers.authorization = `Bearer ${this.accessToken}`;
     if (init.withOrg !== false && this.organizationId) headers["x-wxt-organization-id"] = this.organizationId;
@@ -251,11 +241,12 @@ export class XiezuoClient {
 
   private throwResponseError(response: Response, body: unknown): never {
     const error = (body && typeof body === "object" && "error" in body ? (body as { error: unknown }).error : undefined) as
-      { code?: string; message?: string; details?: unknown; requiredScopes?: string[] } | undefined;
+      { code?: string; message?: string; details?: unknown; requiredScopes?: string[]; facts?: unknown } | undefined;
     const code = error?.code ?? `HTTP_${response.status}`;
     const detail = error?.details !== undefined ? ` ${JSON.stringify(error.details)}` : "";
+    const facts = error?.facts !== undefined ? ` ${JSON.stringify(error.facts)}` : "";
     const requestId = response.headers.get("x-request-id") ?? undefined;
-    throw new XinzhiXiezuoError(code, `${code}（HTTP ${response.status}）${detail}${requestId ? ` requestId=${requestId}` : ""}`,
+    throw new XinzhiXiezuoError(code, `${code}（HTTP ${response.status}）${detail}${facts}${requestId ? ` requestId=${requestId}` : ""}`,
       { status: response.status, details: error?.details, requestId, body: body ?? undefined });
   }
 
@@ -723,6 +714,17 @@ export class XiezuoClient {
     return { operationId: identity.operationId, result, workflow: view };
   }
 
+  /** Send one standard workflow command with explicit target/input and return its receipt (no readback). */
+  async workflowOperation(target: string, input: Record<string, unknown>, expected: { control: string }):
+    Promise<{ operationId: string; result: CollaborationResult }> {
+    if (!target?.trim()) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow 命令需要任务 objectId。");
+    await this.ensureWritableSchema();
+    const identity = newOperationIdentity();
+    const result = await this.sendOperationCommand({ schemaVersion: "collaboration-command-v1", ...identity, kind: "workflow",
+      target, expected, input }, identity.operationId);
+    return { operationId: identity.operationId, result };
+  }
+
   /** Low-level namespace matching the documented high-level lifecycle names. */
   readonly step = {
     show: (stepId: string, options: Parameters<XiezuoClient["stepShow"]>[1]) => this.stepShow(stepId, options),
@@ -740,5 +742,6 @@ export class XiezuoClient {
   readonly workflow = {
     create: (draft: Record<string, unknown>, note = "") => this.createWorkflow(draft, note),
     patch: (taskId: string, patch: Record<string, unknown>) => this.patchWorkflow(taskId, patch),
+    operation: (target: string, input: Record<string, unknown>, expected: { control: string }) => this.workflowOperation(target, input, expected),
   };
 }

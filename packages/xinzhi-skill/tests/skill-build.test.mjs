@@ -13,7 +13,7 @@ test("canonical xinzhi Skill has an independently versioned entry plus cited ref
   const pkg = JSON.parse(readFileSync(join(skillRoot, "package.json"), "utf8"));
   assert.equal(pkg.name, "@weixintech/xinzhi-skill");
   assert.equal(pkg.version, sources.version);
-  assert.equal(pkg.xinzhi.minimumCompatible, "0.1.2");
+  assert.equal(pkg.xinzhi.minimumCompatible, "0.1.3");
   assert(pkg.files.includes("SKILL.md") && pkg.files.includes("references"));
   assert(sources.entry.startsWith("---\nname: xinzhi\nversion: "));
   assert.deepEqual(readdirSync(join(skillRoot, "references")).filter(name => name.endsWith(".md")).sort(),
@@ -51,4 +51,18 @@ test("every app and CLI package ship the current generated single file", () => {
   for (const app of SKILL_APPS) {
     assert(readFileSync(join(root, "apps", app, "public/collaboration/local-tools/xinzhi-SKILL.md"), "utf8").includes("sourceHash: sha256:"));
   }
+});
+
+test("xinzhi Skill states step ownership rules, examples and controlled repair boundaries", () => {
+  const sources = loadSkillSources(root);
+  for (const phrase of ["步骤归属硬规则", "createSteps", "workflow adopt", "--create-steps", "ownerObjectId",
+    "顶层独立任务", "STEP_NOT_OWNED", "repair-step-ownership"]) {
+    assert(sources.entry.includes(phrase), `SKILL.md must cover ${phrase}`);
+  }
+  const writebackDoc = sources.references.find(reference => reference.path === "references/writeback.md");
+  const templatesDoc = sources.references.find(reference => reference.path === "references/templates.md");
+  assert(writebackDoc.content.includes("不要先裸") && writebackDoc.content.includes("ownerObjectId"));
+  assert(writebackDoc.content.includes("STEP_NOT_OWNED") && writebackDoc.content.includes("repair-step-ownership"));
+  assert(templatesDoc.content.includes("createSteps") && templatesDoc.content.includes("不要先裸"));
+  assert(templatesDoc.content.includes("顶层独立任务") && templatesDoc.content.includes("STEP_NOT_OWNED"));
 });

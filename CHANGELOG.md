@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.5 — 2026-12-21
+
+- `clientName` 收紧为 1–8 个 Unicode 字符（不含空白）；超限、含空白或非法字符返回 400 `INVALID_CLIENT_NAME`，并在 `facts` 中给出可操作指引。`clientDisplayName` 不受短名限制，`clientName` 仍可选；默认值改为 `心织`。
+- `x-wxt-client-name` 请求头改用 UTF-8 百分号编码（`encodeURIComponent`）传输；服务端只解码一次，旧 ASCII 合规名兼容，坏转义/原始非 ASCII 头 fail-closed。
+- 任务列表 `sm` 短标加宽，完整显示 2–3 个汉字的短品牌名；迁移 `20261221-007` 将历史 `xinzhi-cli` 改为 `心织` 并给三张表加 1–8 无空白约束，未知非法值由 guard 拒绝（`CLIENT_NAME_SHORT_MIGRATION_UNRESOLVED`）。
+- writebackGuide 2026-12-21.2、Truth 与 Skill 同步短名与百分号编码约定。
+
+## 0.1.4 — 2026-12-21
+
+- xinzhi-cli / xinzhi Skill 同升 0.1.4（minimumCompatible 保持 0.1.3，旧 0.1.3 CLI 仍兼容）：客户端身份请求头（`x-wxt-client-name` / `x-wxt-client-version` / `x-wxt-client-instance-id`）与稳定实例 ID，旧 Agent 徽标身份退役；writebackGuide / Skill 同步新决策记录概念（deliverable / objection / review-verdict / manual-step）。
+- 旧 `x-wxt-agent-*` 身份头被服务端忽略，不破坏 0.1.3 CLI 的写入。
+
+## 0.1.3 — 未发布（工作区候选）
+
+- xinzhi-cli / xinzhi Skill 同升 0.1.3（minimumCompatible 0.1.3），schemaDigest `aacca965…`；0.1.2 已发布指纹保留在 `opensource/scripts/released-artifacts.json` 账本。
+- 步骤归属：`workflow.define` / `workflow.adopt` 支持 `createSteps` 内联创建正确归属步骤；adopt 预览与 adopt/patch 回执返回 `STEP_NOT_OWNED` 警告；任务目录增加引用标识；新增受控 `workflow.repair-step-ownership`（预览→确认、归档旧对象、备份清单）。
+- xinzhi-cli：新增 `xiezuo workflow adopt --task ... --template ... --create-steps` 便捷入口；writebackGuide 2026-12-20.1 与 xinzhi Skill 同步步骤归属硬规则。
+
 ## 0.1.0 — 2026-12-18（源码已公开，npm 发布待定）
 
 - 首次公开发布 xinzhi-cli（含随包 SDK）与 xinzhi Skill 的 0.1.0 源码。

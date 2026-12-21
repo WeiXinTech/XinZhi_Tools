@@ -6,8 +6,8 @@
 
 | 公开物 | 源目录 | npm 包 | 版本 | 主许可 |
 |---|---|---|---|---|
-| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.2 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
-| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.2 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
+| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.3 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
+| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.3 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
 
 服务端、Web、其它产品、业务数据、凭据、部署配置**不开源**；心织桌面客户端在独立公开仓库 [WeiXinTech/XinZhi_Desk](https://github.com/WeiXinTech/XinZhi_Desk) 开源，源码不并入本仓库。完整边界、导出注意事项与发布顺序见 `OPEN-SOURCE-SCOPE.md`；机器可读范围见 `open-source-config.json`。
 
@@ -39,7 +39,7 @@ node opensource/scripts/verify-open-source.mjs --release   # S11 设置 reposito
 
 - `repository.url` 已按用户确认的地址设置为 `https://github.com/WeiXinTech/XinZhi_Tools`；`verify-open-source.mjs --release` 要求 0 pending / 0 fail，当前已通过。
 - 如仓库地址变更，重新运行 `node opensource/scripts/set-repository.mjs https://github.com/OWNER/REPO`。
-- `build-release-artifacts.mjs` 只收集并校验站点已生成的同批制品（`xinzhi-cli-<version>.tgz`、`xinzhi-SKILL.md`），写出 `SHA256SUMS` 与 `release-manifest.json`，不发布任何东西。
+- `build-release-artifacts.mjs` 只收集并校验站点已生成的同批制品（`xinzhi-cli-<version>.tgz`、`xinzhi-SKILL.md`），写出 `SHA256SUMS` 与 `release-manifest.json`，不发布任何东西。它会读取 AIGongZuoTai 的候选契约和三个 Web 站点副本：在 AIGongZuoTai 的 `xinzhi-tools` 子模块里运行会自动定位父仓；其他 checkout 用 `--aig-root <AIG root>` 或 `XINZHI_AIG_ROOT`。`verify-open-source.mjs --release` 的内部指纹核对同样如此（未找到父仓时只做源代码仓自检）。
 
 ## 当前状态（S11）
 
