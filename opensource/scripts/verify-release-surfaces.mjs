@@ -3,7 +3,7 @@
 //
 //   node opensource/scripts/verify-release-surfaces.mjs \
 //     --api-base https://release.example.test/aigongzuotai/api/collaboration/v1 \
-//     --repository WeiXinTech/XinZhi_Tools --tag v0.1.2 \
+//     --repository WeiXinTech/XinZhi_Tools --tag v0.1.3 \
 //     [--site-base https://release.example.test/aigongzuotai] \
 //     [--manifest <release-manifest.json>] \
 //     [--github-api-base https://api.github.com] [--json] [--out <report.json>] [--record]

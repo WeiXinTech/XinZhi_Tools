@@ -46,8 +46,8 @@ function localTools(overrides = {}) {
 }
 
 test("CLI and Skill versions are independent and semver comparison is safe", () => {
-  assert.equal(cliVersion(), "0.1.2");
-  assert.equal(bundledSkillVersion(), "0.1.2");
+  assert.equal(cliVersion(), "0.1.4");
+  assert.equal(bundledSkillVersion(), "0.1.4");
   assert.equal(skillVersionFromText("---\nname: xinzhi\nversion: 1.2.3\n---\n"), "1.2.3");
   assert.equal(skillVersionFromText("no frontmatter"), undefined);
   assert.equal(compareSemver("0.1.0", "0.1.0"), 0);
@@ -90,7 +90,7 @@ test("requests always carry the CLI version and optionally the Skill version", a
 
   const legacy = new XiezuoClient({ apiBase: "http://collab.test/api/collaboration/v1", accessToken: "t", fetch: fetchImpl });
   await legacy.capabilities();
-  assert.equal(seen["x-xinzhi-cli-version"], "0.1.2");
+  assert.equal(seen["x-xinzhi-cli-version"], "0.1.4");
   assert.equal(seen["x-xinzhi-skill-version"], undefined, "Skill version is optional");
 });
 

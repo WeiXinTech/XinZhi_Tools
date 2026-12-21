@@ -1,0 +1,15 @@
+{
+  "name": "xinzhi-skill",
+  "projectType": "library",
+  "sourceRoot": "xinzhi-tools/packages/xinzhi-skill",
+  "targets": {
+    "build": {
+      "command": "node xinzhi-tools/packages/xinzhi-skill/scripts/build-skill.mjs --write",
+      "cache": false
+    },
+    "validate": {
+      "command": "node xinzhi-tools/packages/xinzhi-skill/scripts/build-skill.mjs --check && npm test -w @weixintech/xinzhi-skill",
+      "cache": false
+    }
+  }
+}

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.1.4 — 未发布（工作区候选）
+
+- xinzhi-cli / xinzhi Skill 同升 0.1.4（minimumCompatible 保持 0.1.3，旧 0.1.3 CLI 仍兼容）：客户端身份请求头（`x-wxt-client-name` / `x-wxt-client-version` / `x-wxt-client-instance-id`）与稳定实例 ID，旧 Agent 徽标身份退役；writebackGuide / Skill 同步新决策记录概念（deliverable / objection / review-verdict / manual-step）。
+- 旧 `x-wxt-agent-*` 身份头被服务端忽略，不破坏 0.1.3 CLI 的写入。
+
+## 0.1.3 — 未发布（工作区候选）
+
+- xinzhi-cli / xinzhi Skill 同升 0.1.3（minimumCompatible 0.1.3），schemaDigest `aacca965…`；0.1.2 已发布指纹保留在 `opensource/scripts/released-artifacts.json` 账本。
+- 步骤归属：`workflow.define` / `workflow.adopt` 支持 `createSteps` 内联创建正确归属步骤；adopt 预览与 adopt/patch 回执返回 `STEP_NOT_OWNED` 警告；任务目录增加引用标识；新增受控 `workflow.repair-step-ownership`（预览→确认、归档旧对象、备份清单）。
+- xinzhi-cli：新增 `xiezuo workflow adopt --task ... --template ... --create-steps` 便捷入口；writebackGuide 2026-12-20.1 与 xinzhi Skill 同步步骤归属硬规则。
+
 ## 0.1.0 — 2026-12-18（源码已公开，npm 发布待定）
 
 - 首次公开发布 xinzhi-cli（含随包 SDK）与 xinzhi Skill 的 0.1.0 源码。

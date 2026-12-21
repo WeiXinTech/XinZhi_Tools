@@ -8,10 +8,10 @@
 
 | 包 | 目录 | 版本 | 主要许可 |
 |---|---|---|---|
-| [`@weixintech/xinzhi-cli`](packages/xinzhi-cli/) | `packages/xinzhi-cli/` | 0.1.2 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
-| [`@weixintech/xinzhi-skill`](packages/xinzhi-skill/) | `packages/xinzhi-skill/` | 0.1.2 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
+| [`@weixintech/xinzhi-cli`](packages/xinzhi-cli/) | `packages/xinzhi-cli/` | 0.1.3 | Apache-2.0（代码）；文档与 Skill 文本 CC-BY-4.0 |
+| [`@weixintech/xinzhi-skill`](packages/xinzhi-skill/) | `packages/xinzhi-skill/` | 0.1.3 | CC-BY-4.0（Skill 文本与文档）；脚本 Apache-2.0 |
 
-xinzhi-cli 是协作任务的命令行入口与随包 SDK；xinzhi Skill 是独立的 Agent Skill（`SKILL.md` + `references/`）。两个包各自使用独立 SemVer，当前同为 `0.1.2`。
+xinzhi-cli 是协作任务的命令行入口与随包 SDK；xinzhi Skill 是独立的 Agent Skill（`SKILL.md` + `references/`）。两个包各自使用独立 SemVer，当前同为 `0.1.3`。
 
 ## 本地构建与检查
 

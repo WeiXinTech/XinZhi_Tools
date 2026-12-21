@@ -225,7 +225,7 @@ test("CLI reports missing progress text as a parameter error without touching ne
   assert.equal(payload.error.code, "PROGRESS_TEXT_REQUIRED");
   const version = spawnSync(process.execPath, ["--import", "tsx", cli, "--version"], { cwd: fileURLToPath(new URL("../../..", import.meta.url)), env, encoding: "utf8" });
   assert.equal(version.status, 0);
-  assert.match(version.stdout, /^xinzhi-cli 0\.1\.2/u);
+  assert.match(version.stdout, /^xinzhi-cli 0\.1\.4/u);
 });
 
 test("step content sends one workflow/content command with fetched labels and reports pin lag without updating the workflow", async () => {
@@ -492,4 +492,163 @@ test("show restarts the whole snapshot when structure moved or the baseline expi
   assert.equal(value.workflow.rootContentRevision, "root-c");
   assert.equal(workflowCalls, 3);
   assert.equal(stateCalls, 3);
+});
+
+test("CLI workflow adopt --create-steps builds createSteps from template placements using only task and scope, previews then confirms", async () => {
+  const { createServer } = await import("node:http");
+  const { writeFileSync } = await import("node:fs");
+  const schemaText = JSON.stringify({ schemaVersion: "cli-adopt-test", definitions: {} });
+  const digest = createHash("sha256").update(schemaText, "utf8").digest("hex");
+  const requests = [];
+  let confirmCount = 0;
+  const taskWorkflowBefore = { schemaVersion: "collaboration-workflow-read-v1", objectId: "task-1", revision: "wf-task-1",
+    root: { objectId: "task-1", contentRevision: "root-c1", name: "既有任务" }, steps: [], links: [] };
+  const templateWorkflow = { schemaVersion: "collaboration-workflow-read-v1", objectId: "tpl-1", revision: "wf-tpl-1",
+    root: { objectId: "tpl-1", contentRevision: "tpl-c1", name: "内联步骤模板" },
+    steps: [
+      { placementId: "phase", parentPlacementId: null, pin: { objectId: "tpl-phase", contentRevision: "tpl-phase-c", workflowRevision: null },
+        content: { objectId: "tpl-phase", contentRevision: "tpl-phase-c", name: "模板阶段", currentName: "阶段展示名", summary: "阶段摘要" }, actions: [] },
+      { placementId: "core", parentPlacementId: "phase", pin: { objectId: "tpl-core", contentRevision: "tpl-core-c", workflowRevision: null },
+        content: { objectId: "tpl-core", contentRevision: "tpl-core-c", name: "核心步骤", summary: null }, actions: [] },
+    ], links: [] };
+  const taskWorkflowAfter = { schemaVersion: "collaboration-workflow-read-v1", objectId: "task-1", revision: "wf-task-2",
+    root: { objectId: "task-1", contentRevision: "root-c1", name: "既有任务" },
+    steps: [
+      { placementId: "phase", parentPlacementId: null, pin: { objectId: "cob-phase-new", contentRevision: "crv-phase", workflowRevision: null },
+        content: { objectId: "cob-phase-new", contentRevision: "crv-phase", name: "阶段展示名", summary: "阶段摘要" }, actions: [] },
+      { placementId: "core", parentPlacementId: "phase", pin: { objectId: "cob-core-new", contentRevision: "crv-core", workflowRevision: null },
+        content: { objectId: "cob-core-new", contentRevision: "crv-core", name: "核心步骤", summary: null }, actions: [] },
+    ], links: [] };
+  let origin = "";
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    requests.push({ method: request.method, url: request.url, body: raw ? JSON.parse(raw) : null });
+    response.setHeader("content-type", "application/json");
+    const url = new URL(request.url, origin);
+    if (url.pathname === "/api/collaboration/v1/capabilities") {
+      response.end(JSON.stringify({ schemaVersion: "cli-adopt-test", commandSchemaVersion: "v1", schemaUrl: "/schema", schemaDigest: digest,
+        writebackGuide: { version: "2026-12-20.1", summary: "s", content: "guide", fieldHints: { task: hints, step: hints },
+          lifecycleHints: { start: "开始", update: "更新", complete: "完成" } }, actions: [], limits: {} }));
+    } else if (url.pathname === "/api/collaboration/v1/schema") {
+      response.end(schemaText);
+    } else if (request.method === "GET" && url.pathname === "/api/collaboration/v1/objects/task-1") {
+      response.end(JSON.stringify({ id: "task-1", contentRevision: "root-c1", controlRevision: "root-ctl-1", ownerObjectId: null }));
+    } else if (request.method === "GET" && url.pathname === "/api/collaboration/v1/objects/task-1/workflow") {
+      response.end(JSON.stringify(url.searchParams.get("revision") === "wf-task-2" ? taskWorkflowAfter : taskWorkflowBefore));
+    } else if (request.method === "GET" && url.pathname === "/api/collaboration/v1/objects/tpl-1/workflow") {
+      response.end(JSON.stringify(templateWorkflow));
+    } else if (request.method === "POST" && url.pathname === "/api/collaboration/v1/commands") {
+      const command = JSON.parse(raw);
+      if (command.input?.preview === true) {
+        response.end(JSON.stringify({ schemaVersion: "collaboration-result-v1", operationId: command.operationId,
+          outcome: "NO_CHANGE", code: "ADOPTION_PREVIEW", reference: "preview-token-cli",
+          adoptionPreview: { schemaVersion: "collaboration-workflow-ownership-preview", structureMode: "APPLY", wouldCreateSteps: 2,
+            warnings: [{ code: "STEP_NOT_OWNED", objectId: "cob-old", placementId: "legacy", message: "旧步骤是顶层独立任务" }],
+            steps: { added: [{ placementId: "phase" }, { placementId: "core" }], removed: [], changed: [], reordered: false },
+            links: { added: [], removed: [], changed: [] }, rulesChanged: false, fieldHintsChanged: false, rootPlanChanged: false,
+            routingChanged: false, previewDigest: "digest", previewToken: "preview-token-cli" } }));
+        return;
+      }
+      confirmCount += 1;
+      response.end(JSON.stringify({ schemaVersion: "collaboration-result-v1", operationId: command.operationId,
+        outcome: "APPLIED", code: "APPLIED", workflow: { revision: "wf-task-2", version: 2, role: "TASK", templateAdoptionRevision: null },
+        createdSteps: [{ placementId: "phase", objectId: "cob-phase-new", contentRevision: "crv-phase" },
+          { placementId: "core", objectId: "cob-core-new", contentRevision: "crv-core" }], warnings: [] }));
+    } else {
+      response.statusCode = 404;
+      response.end(JSON.stringify({ error: { code: "NOT_FOUND" } }));
+    }
+  });
+  await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+  origin = `http://127.0.0.1:${server.address().port}`;
+  const apiBase = `${origin}/api/collaboration/v1`;
+  try {
+    const home = mkdtempSync(join(tmpdir(), "xinzhi-cli-adopt-"));
+    writeFileSync(join(home, "config.json"), JSON.stringify({ apiBase, organizationId: "org-adopt", clientId: "xinzhi-cli",
+      schemaDigests: { [apiBase]: digest } }));
+    writeFileSync(join(home, "credentials.json"), JSON.stringify({ version: 1, credentials: { [apiBase]: {
+      apiBase, accessToken: "cli-access-token", clientId: "xinzhi-cli", resource: `${origin}/api/collaboration`,
+      refreshToken: "unused", expiresAt: Date.now() + 3600_000, tokenEndpoint: `${origin}/token` } } }));
+    const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+    const cwd = fileURLToPath(new URL("../../..", import.meta.url));
+    const runCli = async args => {
+      const child = spawn(process.execPath, ["--import", "tsx", cli, ...args], { cwd,
+        env: { ...process.env, XINZHI_CLI_HOME: home, TSX_TSCONFIG_PATH: fileURLToPath(new URL("../tsconfig.json", import.meta.url)),
+          XINZHI_API_BASE: "", XINZHI_ORG_ID: "" }, stdio: ["ignore", "pipe", "pipe"] });
+      let stdout = "", stderr = "";
+      child.stdout.on("data", chunk => { stdout += chunk; });
+      child.stderr.on("data", chunk => { stderr += chunk; });
+      const code = await new Promise(resolve => child.on("close", resolve));
+      assert.equal(code, 0, stderr);
+      return { stdout, stderr };
+    };
+    const first = await runCli(["xiezuo", "workflow", "adopt", "--task", "task-1", "--template", "tpl-1",
+      "--create-steps", "--scope", "task-1", "--json"]);
+    const payload = JSON.parse(first.stdout);
+    assert.equal(payload.outcome, "APPLIED");
+    assert.equal(payload.workflowView.revision, "wf-task-2");
+    const posts = requests.filter(item => item.method === "POST");
+    assert.equal(posts.length, 2, "default adopt previews and then confirms");
+    assert.equal(confirmCount, 1);
+    const previewCommand = posts[0].body, confirmCommand = posts[1].body;
+    assert.equal(previewCommand.kind, "workflow");
+    assert.equal(previewCommand.target, "task-1");
+    assert.equal(previewCommand.expected.control, "root-ctl-1");
+    assert.equal(previewCommand.input.action, "adopt");
+    assert.equal(previewCommand.input.preview, true);
+    assert.deepEqual(previewCommand.input.template, { objectId: "tpl-1", contentRevision: "tpl-c1", workflowRevision: "wf-tpl-1" });
+    assert.equal(previewCommand.input.expectedWorkflowRevision, "wf-task-1");
+    assert.equal(previewCommand.input.structureMode, "APPLY");
+    assert.deepEqual(previewCommand.input.scopeObjectIds, ["task-1"]);
+    assert.deepEqual(previewCommand.input.mappings, [{ templateObjectId: "tpl-1", taskObjectId: "task-1",
+      contentRevision: "root-c1", workflowRevision: null }]);
+    assert.deepEqual(previewCommand.input.createSteps, [
+      { placementId: "phase", parentPlacementId: null, name: "阶段展示名", summary: "阶段摘要" },
+      { placementId: "core", parentPlacementId: "phase", name: "核心步骤", summary: null },
+    ], "CLI derives createSteps from template placements without hand-written mappings or new objects");
+    assert.equal(confirmCommand.input.preview, undefined);
+    assert.equal(confirmCommand.input.previewToken, "preview-token-cli");
+    assert.deepEqual(confirmCommand.input.createSteps, previewCommand.input.createSteps);
+    assert.equal(requests.filter(item => item.method === "GET" && item.url.includes("/objects/tpl-1/workflow")).length, 1);
+
+    // --preview stops after the server preview and surfaces wouldCreateSteps/warnings without a confirm POST.
+    const beforePreview = requests.length;
+    const previewOnly = await runCli(["xiezuo", "workflow", "adopt", "--task", "task-1", "--template", "tpl-1",
+      "--create-steps", "--scope", "task-1", "--preview", "--json"]);
+    const previewPayload = JSON.parse(previewOnly.stdout);
+    assert.equal(previewPayload.code, "ADOPTION_PREVIEW");
+    assert.equal(previewPayload.adoptionPreview.wouldCreateSteps, 2);
+    assert.equal(previewPayload.adoptionPreview.warnings[0].code, "STEP_NOT_OWNED");
+    const previewPosts = requests.slice(beforePreview).filter(item => item.method === "POST");
+    assert.equal(previewPosts.length, 1);
+    assert.equal(previewPosts[0].body.input.preview, true);
+    assert.equal(confirmCount, 1, "--preview never confirms");
+
+    // Explicit mappings for existing steps are honored; --create-steps only fills the remaining unmapped template placements.
+    const adoptFile = join(home, "adopt-existing.json");
+    writeFileSync(adoptFile, JSON.stringify({ mappings: [
+      { templateObjectId: "tpl-1", taskObjectId: "task-1", contentRevision: "root-c1", workflowRevision: null },
+      { templateObjectId: "tpl-phase", taskObjectId: "cob-existing-phase", contentRevision: "crv-existing-phase", workflowRevision: null },
+    ] }));
+    const beforeDryRun = requests.length;
+    const dryRun = await runCli(["xiezuo", "workflow", "adopt", "--task", "task-1", "--template", "tpl-1",
+      "--file", adoptFile, "--create-steps", "--scope", "task-1", "--dry-run", "--json"]);
+    const dryPayload = JSON.parse(dryRun.stdout);
+    assert.equal(dryPayload.dryRun, true);
+    assert.equal(requests.slice(beforeDryRun).some(item => item.method === "POST"), false, "dry-run never writes");
+    assert.deepEqual(dryPayload.command.input.createSteps, [
+      { placementId: "core", parentPlacementId: "phase", name: "核心步骤", summary: null },
+    ], "existing mapped template steps are not guessed or auto-created");
+    assert(dryPayload.command.input.mappings.some(mapping => mapping.templateObjectId === "tpl-phase" && mapping.taskObjectId === "cob-existing-phase"));
+  } finally { await new Promise(resolve => server.close(resolve)); }
+});
+
+test("CLI help names the workflow adopt --create-steps convenience", () => {
+  const cli = fileURLToPath(new URL("../src/cli.ts", import.meta.url));
+  const cwd = fileURLToPath(new URL("../../..", import.meta.url));
+  const result = spawnSync(process.execPath, ["--import", "tsx", cli, "xiezuo", "help"], { cwd, encoding: "utf8",
+    env: { ...process.env, TSX_TSCONFIG_PATH: fileURLToPath(new URL("../tsconfig.json", import.meta.url)) } });
+  assert.equal(result.status, 0, result.stderr);
+  assert(result.stdout.includes("workflow adopt") && result.stdout.includes("--create-steps"));
 });

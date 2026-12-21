@@ -1,18 +1,18 @@
 ---
 name: xinzhi
-version: 0.1.2
+version: 0.1.4
 description: 使用心织官方 xinzhi-cli 接续协作任务：从平台 writebackGuide 和任务状态全景恢复事实，按需读取单步正文，并在开始、有变化、完成时安全写回。适用于接手、继续、回报进展、更新正文/状态、跳过步骤及维护模板的任务。平台规范永远以 capabilities.writebackGuide 为准。
 ---
 <!--
   xinzhi Skill — self-contained single-file build (entry + references)
-  skillVersion: 0.1.2
+  skillVersion: 0.1.4
   source: packages/xinzhi-skill/SKILL.md + references/*.md
-  sourceHash: sha256:275148e4de02f6a7e1512c2a6cec823c78fe2d67ea28b595d0985344ea358adc
+  sourceHash: sha256:d7ba075cf2e7b8af969764bbde77814ca9462396886f36d67e06f8a1dc206e55
   sourceFiles:
-    SKILL.md sha256:cc81948f5d8f2eceb67e47930c6db11cfe37f909a12c76aebdf8c1c8c3db926c bytes:6726
+    SKILL.md sha256:e596a624587e202cdffa07f7df423c3affb65255fbf743dacd5b0797aece3d44 bytes:8622
     references/recovery.md sha256:7972b2388eb296c57bf3c20c4d5358e80646d3f9a956b2235c4bfe062e388def bytes:2259
-    references/templates.md sha256:7db4ec2bf591b327ae7d3e1613c75b6ab7f83f93a0f272a813851e2b2af7ec91 bytes:1687
-    references/writeback.md sha256:d70181665ecb5e6ba2f1de681b8c1b42e53cfce2c8e24648e1ce08d63a207734 bytes:3946
+    references/templates.md sha256:a7ef1bf61f5b2b01ffc7b544869f4af8a98ea83e504dcae095d390c442b543b4 bytes:2551
+    references/writeback.md sha256:998f7224dce349897c7aa6e534d73390c7e8fd991598907400920cc58822c76f bytes:4906
   generator: packages/xinzhi-skill/scripts/build-skill.mjs
   这是生成文件；请修改 packages/xinzhi-skill/ 的规范源后重新生成，不要直接编辑。
 -->
@@ -21,7 +21,9 @@ description: 使用心织官方 xinzhi-cli 接续协作任务：从平台 writeb
 
 > 标识：**xinzhi Skill**，技能目录与标识 `xinzhi`。旧目录 `skills/xinzhi-xiezuo` 请迁移到 `skills/xinzhi/SKILL.md` 并删除旧副本，避免重复加载；`xinzhi-xiezuo-SKILL.md` 是旧文件名。
 
-平台级重要决策与记录概念：要人选择 → decision-request（由 Agent 创建，不要在进展里干等）；Agent 问题 → issue；提交成果 → attempt；人验收 → acceptance（PASS 必须逐项确认该 attempt 的全部成果）；补充意见 → intervention。不要替人写决定或验收，也不使用旧的「参与/更新/提交/确认」四组协作动作分组。
+平台级重要决策与记录概念：要人选择 → decision-request；待跟踪问题 → issue；交付成果 → deliverable；结构化异议 → objection；正式“不通过/退回” → review-verdict（带 roundId，每轮至多一条有效链）；补充意见 → intervention；人工步骤 → manual-step。不要替人写决定；旧记录类型已退役，不再写；不用旧的「参与/更新/提交/确认」分组。
+
+客户端身份（仅展示/统计）：官方 CLI 自动带 `x-wxt-client-name`（默认 `xinzhi-cli`）、`x-wxt-client-version` 与首次运行生成并保存在本机 OS 用户配置里的 `x-wxt-client-instance-id`。宿主 Agent 要声明自己的产品名可用 `XINZHI_CLIENT_NAME` 或 SDK 的 `clientName`；实例 ID 不跨用户复制、不是密钥、不用于授权；旧 Agent 徽标字段已退役，不要再设置。
 
 这份 Skill 只规定**工作流程和命令选择**，不内嵌平台规范全文，也不复制根任务的 AC、步骤或状态。每次实际执行前先从平台读取最新 `writebackGuide`；两者不一致时以平台为准。
 
@@ -71,6 +73,13 @@ xinzhi-cli doctor --json
 
 `show` 是普通任务的 3 次批量读取（workflow、准确 revision 的 workflow-progress、根对象），不要改成按步骤循环读对象。`guide`、`show` 每轮开头各读一次即可。
 
+## 步骤归属硬规则（新建或套用模板前必读）
+
+- **新步骤优先 `createSteps`**：在已有任务上套用/重组模板用 `xinzhi-cli xiezuo workflow adopt --task <taskId> --template <templateObjectId> --create-steps`，由服务端按模板 placement 自动建子步骤并设 `ownerObjectId` 为根任务或父步骤对象、`accessMode=INHERIT`、`PRIVATE`。先用 `--preview` 或 `--dry-run` 查看 `wouldCreateSteps`（将新建几个步骤）与 `warnings`，确认预览后再正式执行；不要手写 mappings 和新建对象。
+- `structureMode: "KEEP"` 只更新绑定、不改结构，不能带 `createSteps`；需要新步骤/重排必须用 `APPLY`（`createSteps` 自动加入本次 scope 并生成 mappings）。
+- **若必须用普通 `create` 新建步骤对象，必须显式传 `ownerObjectId`=父步骤/根任务的对象 ID**。不要先裸 `create`（不带 `ownerObjectId`）再 adopt/patch 当作步骤：它会成为顶层独立任务，拿到自己的任务编号、不再继承父级权限，并单独出现在任务列表里。
+- `ownerObjectId` 创建后不可改。`workflow.adopt` / `workflow.patch` 返回的 `warnings` 若含 `STEP_NOT_OWNED`（带 `objectId` 与说明），必须显式告知用户；已发生的归属错误走受控的 `workflow.repair-step-ownership`（先预览新建对象/重挂/归档影响，再确认；整笔事务失败可回滚）。
+
 ## 对照规范后再行动
 
 - 规范里的层级、Review、收尾、模板规则、写入对象与权限边界都按 `guide` 的最新内容执行；这里只是导航，不重述。
@@ -103,20 +112,21 @@ xinzhi-cli doctor --json
 - 还缺哪些正文、是否有 pin 落后、是否需要用户决定跳过/改道，都按事实列出，不编造“下一步建议”或自动决策。
 - 任务结构批量调整时使用 `xinzhi-cli xiezuo workflow patch --file <patch.json> --task <taskId> --dry-run --json` 先预览树形结果与即将发送的 expected，再执行；一次 patch 内的改名/改父/正文/提示/连线/移出是一份回执。
 
-<!-- reference: references/templates.md · sha256:7db4ec2bf591b327ae7d3e1613c75b6ab7f83f93a0f272a813851e2b2af7ec91 -->
+<!-- reference: references/templates.md · sha256:a7ef1bf61f5b2b01ffc7b544869f4af8a98ea83e504dcae095d390c442b543b4 -->
 
 ## 模板任务
 
 `writebackGuide` 中关于模板与任务的规则优先。这里只记操作边界：
 
 - 模板只写**默认计划、三类正文模板/说明与提示**；不要把某次执行的 `status`、`progress`、证据、实际结果写进模板对象/模板正文/模板提示。
+- 已有任务采用/重组模板优先用 `workflow adopt` 的 `createSteps`：CLI 便捷入口为 `xinzhi-cli xiezuo workflow adopt --task <taskId> --template <templateObjectId> --create-steps`，自动带模板 placements；先 `--preview` 看 `wouldCreateSteps` 和 `warnings`，确认后再写入。新步骤自动 `ownerObjectId`=根/父 placement 对象、`accessMode=INHERIT`、`PRIVATE`，不需要先裸 `create`；`KEEP` 不接受 `createSteps`，结构变更用 `APPLY`。若必须普通 `create`，必须带 `ownerObjectId`=父步骤/根任务对象 ID；不要先裸 `create` 再 adopt。`adopt`/`patch` 出现 `STEP_NOT_OWNED` 警告表示有顶层独立任务被复用为步骤（合法但会单独出现在任务列表），修复请用受控的 `workflow.repair-step-ownership` 预览→确认流程，不要改 `ownerObjectId`（不可变）。
 - 系统内置默认模板只读。自定义模板的提示和版本要看权限：编辑模板正文/名称需相应编辑权限；发布版本、改提示需相应模板编辑/发布权限，服务端逐次核验，界面和 CLI 不是授权来源。
 - 修改模板用现有通用命令/结构化命令，不假设有专门的模板高层 CLI。常用路径：`xiezuo workflow create --file template-draft.json` 复用 publish-draft（draft 的 role 为 `TEMPLATE`），或 `xiezuo command --file command.json` 调现有 `workflow` / `publish-template-version`；改提示在 workflow patch 的 `fieldHints` 里按 `task` / `step` 覆盖（`null` 清除覆盖并回退平台默认）。模板上的 workflow patch 由服务端同时要求根对象 EDIT、CONTROL、SHARE 及引用步骤相应权限；权限不足时不要绕过界面或换入口，请找有权限的人处理。
 - 发布新版本不改旧任务、旧版本正文/提示/状态；读者仍从原版本和原任务事实读。新任务只继承它所采用的模板版本。
 - 模板提示是默认提示，不是任务正文；不要把提示写进任务正文替代正文，也不要复制平台默认提示到模板副本。默认提示始终从平台 `writebackGuide` / 生效 `fieldHints` 读取。
 - 旧模板没有 `fieldHints` 时自然回退平台默认；旧版本没有该字段不报错、不迁移、不回填。
 
-<!-- reference: references/writeback.md · sha256:d70181665ecb5e6ba2f1de681b8c1b42e53cfce2c8e24648e1ce08d63a207734 -->
+<!-- reference: references/writeback.md · sha256:998f7224dce349897c7aa6e534d73390c7e8fd991598907400920cc58822c76f -->
 
 ## 写回：开始、有变化、完成
 
@@ -149,9 +159,15 @@ xinzhi-cli xiezuo step status <stepId> --status blocked --text "阻塞事实与�
 - 不要自动更新 pin；只有需要处理 pin 落后时才更新流程结构（例如 `step content --sync-pin` 或 `workflow patch`）。
 - 不要为了“确保完成”而伪造证据、程序运行状态或实际输出；所有进展都用观察到的事实写。
 
+## 新建步骤的归属
+
+- 新步骤优先 `createSteps`（`workflow.define` / `workflow.adopt`）；已有任务套模板可用 `xinzhi-cli xiezuo workflow adopt --task <taskId> --template <templateObjectId> --create-steps`，自动按模板 placements 创建正确归属的子步骤，无需手写 mappings。
+- 如果必须普通 `create`：必须带 `ownerObjectId`=父步骤/根任务对象 ID；正例 `create {name:"步骤甲", ownerObjectId:"<根任务或父步骤 objectId>"}`。反例：先 `create {name:"步骤甲"}`（无 `ownerObjectId`）再 adopt/patch 映射为步骤——不要先裸 `create` 再 adopt/patch；它会保持顶层独立任务身份、有独立任务编号且单独出现在任务列表。
+- 流程回执/预览里的 `STEP_NOT_OWNED` 警告（含 `objectId` 与说明）不可忽略；需要修复时使用受控的 `workflow.repair-step-ownership` 预览→确认流程，不要试图改 `ownerObjectId`（不可变）。
+
 ## 收到任务简报复核
 
-写命令成功的回执如果带 `taskBriefReview.taskObjectIds`，说明相关任务需要复核任务简报。阶段完成、验收或发布完成、阻塞或解除阻塞、最终收尾等关键节点都会出现。
+写命令成功的回执如果带 `taskBriefReview.taskObjectIds`，说明相关任务需要复核任务简报。阶段完成、评审或发布完成、阻塞或解除阻塞、最终收尾等关键节点都会出现。
 
 - 先读该任务的最新 task brief 与其中的最新可读依据。任务简报只是给人看的实时摘要，**不是证据**；Agent 决策以步骤、进展、记录等结构化事实为准。
 - 进展、结果或卡点有变化就 `UPDATE`：写一句当前简报，并引用最新可读证据。不要默认 `KEEP`；`KEEP` 只在原句仍准确时使用。

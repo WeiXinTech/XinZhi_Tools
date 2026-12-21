@@ -4,7 +4,7 @@ import { spawnSync } from "node:child_process";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import {
-  DEFAULT_CLIENT_ID, DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, configDir, configuredAgent, defaultResourceFor, loadConfig, loadCredential,
+  DEFAULT_CLIENT_ID, DEFAULT_REDIRECT_URI, DEFAULT_SCOPES, configDir, configuredClientIdentity, defaultResourceFor, loadConfig, loadCredential,
   normalizeApiBase, removeCredential, saveConfig, saveCredential, type CliConfig, type StoredCredential,
 } from "./config.js";
 import { XiezuoClient, newOperationIdentity, type ShowResult, type StepReadResult } from "./client.js";
@@ -21,7 +21,7 @@ import { downloadVerifiedFile, replaceFileAtomically, UpgradeError } from "./upg
 type OptionValue = string | boolean;
 interface ParsedArgs { positionals: string[]; opts: Record<string, OptionValue>; }
 const booleanFlags = new Set(["json", "help", "version", "no-browser", "accept", "sync-pin", "dry-run",
-  "yes", "skill", "offline", "refresh", "download-only"]);
+  "yes", "skill", "offline", "refresh", "download-only", "preview"]);
 
 function parseArgs(argv: string[]): ParsedArgs {
   const positionals: string[] = [];
@@ -36,6 +36,12 @@ function parseArgs(argv: string[]): ParsedArgs {
     const equals = arg.indexOf("=");
     const name = arg.slice(2, equals < 0 ? undefined : equals).trim();
     if (!name) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "无法识别空选项。");
+    if (name === "create-steps") {
+      if (equals >= 0) { const raw = arg.slice(equals + 1); opts[name] = raw === "" ? true : raw; continue; }
+      const next = argv[index + 1];
+      if (next === undefined || next.startsWith("--")) { opts[name] = true; continue; }
+      opts[name] = next; index++; continue;
+    }
     if (equals >= 0) { opts[name] = arg.slice(equals + 1); continue; }
     if (booleanFlags.has(name)) { opts[name] = true; continue; }
     const value = argv[index + 1];
@@ -116,9 +122,9 @@ async function contextFor(opts: Record<string, OptionValue>, options: { needOrg?
     catch (error) { throw new XinzhiXiezuoError("OAUTH_REAUTH_REQUIRED", "登录已过期且刷新失败，请重新运行 xinzhi-cli login。", { cause: error }); }
   }
   let organizationId = option(opts, "org")?.trim() || process.env.XINZHI_ORG_ID?.trim() || config.organizationId || undefined;
-  const agent = configuredAgent(config);
+  const clientIdentity = configuredClientIdentity(config, process.env, cliVersion());
   if (options.needOrg && !organizationId) {
-    const probe = new XiezuoClient({ apiBase, accessToken: credential.accessToken, agent, invocationChannel: "cli" });
+    const probe = new XiezuoClient({ apiBase, accessToken: credential.accessToken, clientName: clientIdentity.clientName, clientVersion: cliVersion(), clientInstanceId: clientIdentity.clientInstanceId, invocationChannel: "cli" });
     const organizations = await probe.organizations();
     if (organizations.items.length === 1) {
       organizationId = organizations.items[0]!.id;
@@ -130,7 +136,7 @@ async function contextFor(opts: Record<string, OptionValue>, options: { needOrg?
   }
   const client = new XiezuoClient({
     apiBase, organizationId, accessToken: credential.accessToken,
-    agent, invocationChannel: "cli",
+    clientName: clientIdentity.clientName, clientVersion: cliVersion(), clientInstanceId: clientIdentity.clientInstanceId, invocationChannel: "cli",
     lastSeenSchemaDigest: config.schemaDigests?.[apiBase], acceptSchemaDrift: options.acceptSchemaDrift,
     cliVersion: cliVersion(), skillVersion: currentSkillVersion(opts).version,
     onWarning: message => process.stderr.write(`提示：${message}\n`),
@@ -486,26 +492,23 @@ async function loginCommand(opts: Record<string, OptionValue>, json: boolean): P
     const url = new URL(redirectUri); url.port = port; redirectUri = url.toString();
   }
   const requestedOrg = option(opts, "org");
-  const agentBadgeOption = option(opts, "agent-badge-id");
-  const agentDisplayNameOption = option(opts, "agent-display-name");
+  const clientNameOption = option(opts, "client-name");
   const credential = await loginWithBrowser({ apiBase, clientId, redirectUri, scope, resource, noBrowser: flag(opts, "no-browser"),
     announce: json ? url => process.stderr.write(`请在浏览器完成授权：\n${url}\n`) : undefined });
   saveCredential(credential);
   const savedConfig: CliConfig = { ...previous, apiBase, clientId, resource, scopes: scope, redirectUri,
     ...(requestedOrg ? { organizationId: requestedOrg } : {}) };
-  if (agentBadgeOption !== undefined) {
-    if (agentBadgeOption.trim()) savedConfig.agentBadgeId = agentBadgeOption.trim(); else delete savedConfig.agentBadgeId;
-  }
-  if (agentDisplayNameOption !== undefined) {
-    if (agentDisplayNameOption.trim()) savedConfig.agentDisplayName = agentDisplayNameOption.trim(); else delete savedConfig.agentDisplayName;
+  if (clientNameOption !== undefined) {
+    if (clientNameOption.trim()) savedConfig.clientName = clientNameOption.trim(); else delete savedConfig.clientName;
   }
   saveConfig(savedConfig);
   let organizations: { id: string; name: string }[] = [];
   let schemaDigest: string | undefined;
   const warnings: string[] = [];
   try {
+    const initialIdentity = configuredClientIdentity(loadConfig(), process.env, cliVersion());
     const client = new XiezuoClient({ apiBase, accessToken: credential.accessToken,
-      agent: configuredAgent(loadConfig()), invocationChannel: "cli",
+      clientName: initialIdentity.clientName, clientVersion: cliVersion(), clientInstanceId: initialIdentity.clientInstanceId, invocationChannel: "cli",
       onWarning: message => warnings.push(message) });
     await client.verifySchema();
     schemaDigest = client.verifiedSchemaDigest;
@@ -522,15 +525,14 @@ async function loginCommand(opts: Record<string, OptionValue>, json: boolean): P
     warnings.push(`登录凭据已保存，但能力/企业发现失败：${error instanceof Error ? error.message : String(error)}`);
   }
   const finalConfig = loadConfig();
-  const finalAgent = configuredAgent(finalConfig);
+  const finalIdentity = configuredClientIdentity(finalConfig, process.env, cliVersion());
   const payload = { authenticated: true, apiBase, resource, clientId, organizationId: finalConfig.organizationId ?? null,
-    agentBadgeId: finalAgent.badgeId ?? null, agentDisplayName: finalAgent.displayName ?? null,
+    clientName: finalIdentity.clientName, clientInstanceId: finalIdentity.clientInstanceId,
     organizations, ...(schemaDigest ? { schemaDigest } : {}), warnings };
   emit(json, payload, () => {
     process.stdout.write(`登录成功：${apiBase}\n`);
     if (payload.organizationId) process.stdout.write(`已选择企业：${payload.organizationId}\n`);
-    if (finalAgent.badgeId) process.stdout.write(`当前 Agent 徽标：${finalAgent.badgeId}\n`);
-    if (finalAgent.displayName) process.stdout.write(`当前 Agent 显示名：${finalAgent.displayName}\n`);
+    process.stdout.write(`客户端：${finalIdentity.clientName} · 实例 ${finalIdentity.clientInstanceId}\n`);
     if (organizations.length > 1 && !requestedOrg) process.stdout.write(`可选企业：\n${organizations.map(item => `  ${item.name}  ${item.id}`).join("\n")}\n请在命令中加 --org <id> 或重新登录。\n`);
     for (const warning of warnings) process.stderr.write(`提示：${warning}\n`);
   });
@@ -725,23 +727,68 @@ function previewPatch(workflow: { steps: Record<string, unknown>[] }, input: Rec
   }
   return previewTree(flat);
 }
-function humanWorkflow(value: { result?: { outcome?: string; code?: string }; workflow?: { revision?: string; version?: number } }): void {
-  process.stdout.write(`${value.result?.outcome ?? "DONE"} ${value.result?.code ?? ""} workflow ${value.workflow?.revision ?? ""} version ${value.workflow?.version ?? ""}\n`);
-  for (const warning of (value as { warnings?: string[] }).warnings ?? []) process.stderr.write(`提示：${warning}\n`);
+function humanWorkflow(value: { outcome?: string; code?: string; result?: { outcome?: string; code?: string; warnings?: unknown[] };
+  workflow?: { revision?: string; version?: number }; createdSteps?: { placementId?: string }[];
+  adoptionPreview?: { structureMode?: string; wouldCreateSteps?: number; warnings?: unknown[] }; warnings?: unknown[] }): void {
+  const outcome = value.result?.outcome ?? value.outcome ?? "DONE";
+  const code = value.result?.code ?? value.code ?? "";
+  const created = value.createdSteps?.length ?? 0;
+  const wouldCreate = value.adoptionPreview?.wouldCreateSteps;
+  process.stdout.write(`${outcome} ${code} workflow ${value.workflow?.revision ?? ""} version ${value.workflow?.version ?? ""}` +
+    `${created ? ` createdSteps ${created}` : ""}${typeof wouldCreate === "number" ? ` wouldCreateSteps ${wouldCreate}` : ""}\n`);
+  const warnings = [...new Set([...(value.warnings ?? []), ...(value.result?.warnings ?? []), ...(value.adoptionPreview?.warnings ?? [])])];
+  for (const warning of warnings) {
+    const text = typeof warning === "string" ? warning
+      : warning && typeof warning === "object"
+        ? `${(warning as { code?: string }).code ?? ""} ${(warning as { message?: string }).message ?? JSON.stringify(warning)}`.trim()
+        : String(warning);
+    process.stderr.write(`提示：${text}\n`);
+  }
+}
+function createStepsOption(opts: Record<string, OptionValue>): { enabled: boolean; value?: string } {
+  const raw = opts["create-steps"];
+  if (raw === undefined || raw === false || raw === "false") return { enabled: false };
+  if (raw === true || raw === "true" || raw === "auto") return { enabled: true };
+  return { enabled: true, value: raw };
+}
+function parseCreateStepsOption(value: string): Record<string, unknown>[] {
+  const trimmed = value.trim();
+  let document: unknown;
+  try {
+    const text = /^[\[{]/u.test(trimmed) ? trimmed : readInput(value.startsWith("@") ? value.slice(1) : value);
+    document = JSON.parse(text);
+  } catch (error) {
+    throw new XinzhiXiezuoError("INVALID_WORKFLOW_INPUT", "--create-steps 需要 JSON 数组、@文件或 JSON 文件路径。", { cause: error });
+  }
+  const steps = Array.isArray(document) ? document
+    : document && typeof document === "object" && Array.isArray((document as Record<string, unknown>).createSteps)
+      ? (document as { createSteps: unknown[] }).createSteps : undefined;
+  if (!steps || steps.some(step => !step || typeof step !== "object" || Array.isArray(step))) {
+    throw new XinzhiXiezuoError("INVALID_WORKFLOW_INPUT", "--create-steps 需要是 createSteps 对象数组（或含 createSteps 数组的对象）。");
+  }
+  return steps as Record<string, unknown>[];
+}
+function parseScopeIds(value: string | undefined): string[] {
+  if (!value) return [];
+  return value.split(/[\s,]+/u).map(item => item.trim()).filter(Boolean);
 }
 
 async function workflowCommand(opts: Record<string, OptionValue>, rest: string[], json: boolean): Promise<number> {
   const action = rest[0];
-  if (action !== "create" && action !== "patch") {
-    throw new XinzhiXiezuoError("ARGUMENT_ERROR", "用法：xinzhi-cli xiezuo workflow create|patch --file <path|-> [--task <taskId>] [--dry-run] [--json]");
+  if (action !== "create" && action !== "patch" && action !== "adopt") {
+    throw new XinzhiXiezuoError("ARGUMENT_ERROR", "用法：xinzhi-cli xiezuo workflow create|patch|adopt --file <path|-> [--task <taskId>] [--dry-run] [--json]");
   }
-  const file = option(opts, "file") ?? rest[1];
-  if (!file) throw new XinzhiXiezuoError("ARGUMENT_ERROR", `workflow ${action} 需要 --file <path|->。`);
-  let raw: unknown;
-  try { raw = JSON.parse(readInput(file)); }
-  catch (error) { throw new XinzhiXiezuoError("INVALID_WORKFLOW_INPUT", `工作流文件不是有效 JSON：${file}`, { cause: error }); }
-  if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new XinzhiXiezuoError("INVALID_WORKFLOW_INPUT", "工作流文件必须是 JSON 对象。");
-  const body = raw as Record<string, unknown>;
+  const file = option(opts, "file") ?? (action === "adopt" ? undefined : rest[1]);
+  let body: Record<string, unknown> = {};
+  if (file) {
+    let raw: unknown;
+    try { raw = JSON.parse(readInput(file)); }
+    catch (error) { throw new XinzhiXiezuoError("INVALID_WORKFLOW_INPUT", `工作流文件不是有效 JSON：${file}`, { cause: error }); }
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new XinzhiXiezuoError("INVALID_WORKFLOW_INPUT", "工作流文件必须是 JSON 对象。");
+    body = raw as Record<string, unknown>;
+  } else if (action !== "adopt") {
+    throw new XinzhiXiezuoError("ARGUMENT_ERROR", `workflow ${action} 需要 --file <path|->。`);
+  }
   const context = await contextFor(opts, { needOrg: true });
   if (action === "create") {
     let draft = body;
@@ -762,6 +809,7 @@ async function workflowCommand(opts: Record<string, OptionValue>, rest: string[]
     emit(json, payload, () => humanWorkflow(payload));
     return 0;
   }
+  if (action === "patch") {
   const taskId = option(opts, "task") ?? (typeof body.taskId === "string" ? body.taskId : typeof body.target === "string" ? body.target : undefined);
   if (!taskId) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow patch 需要在文件里带 taskId/target，或在命令加 --task <taskId>。");
   if (flag(opts, "dry-run")) {
@@ -776,6 +824,96 @@ async function workflowCommand(opts: Record<string, OptionValue>, rest: string[]
   const value = await context.client.patchWorkflow(taskId, body);
   rememberSchemaDigest(context);
   const payload = { ...value, warnings: context.client.warnings };
+  emit(json, payload, () => humanWorkflow(payload));
+  return 0;
+  }
+  const adoptTaskId = option(opts, "task") ?? (typeof body.taskId === "string" ? body.taskId : typeof body.target === "string" ? body.target : undefined);
+  if (!adoptTaskId) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow adopt 需要在文件里带 taskId/target，或在命令加 --task <taskId>。");
+  const root = await context.client.getObject(adoptTaskId);
+  const expected = { control: root.controlRevision };
+  const createStepsChoice = createStepsOption(opts);
+  let adoptInput: Record<string, unknown>;
+  if (createStepsChoice.enabled) {
+    const templatePin = body.template && typeof body.template === "object" ? body.template as Record<string, unknown> : undefined;
+    const templateId = option(opts, "template") ?? (templatePin && typeof templatePin.objectId === "string" ? templatePin.objectId : undefined)
+      ?? (typeof body.template === "string" ? body.template : undefined) ?? (typeof body.templateId === "string" ? body.templateId : undefined);
+    if (!templateId) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow adopt --create-steps 需要 --template <templateObjectId>（或文件中的 template.objectId）。");
+    const taskWorkflow = await context.client.getWorkflow(adoptTaskId, { limit: 200 });
+    const templateRevision = option(opts, "template-revision")
+      ?? (templatePin && typeof templatePin.workflowRevision === "string" ? templatePin.workflowRevision : undefined)
+      ?? (typeof body.templateRevision === "string" ? body.templateRevision : undefined);
+    const templateWorkflow = await context.client.getWorkflow(templateId, {
+      ...(typeof templateRevision === "string" ? { revision: templateRevision } : {}), limit: 200,
+    });
+    const template = { objectId: templateId, contentRevision: templateWorkflow.root.contentRevision,
+      workflowRevision: templateWorkflow.revision };
+    const fileMappings = Array.isArray(body.mappings) ? body.mappings.filter((mapping): mapping is Record<string, unknown> =>
+      Boolean(mapping && typeof mapping === "object" && !Array.isArray(mapping))) : [];
+    const mappings = fileMappings.some(mapping => mapping.templateObjectId === templateId) ? fileMappings : [{
+      templateObjectId: templateId, taskObjectId: adoptTaskId, contentRevision: root.contentRevision, workflowRevision: null,
+    }, ...fileMappings];
+    const mappedTemplateIds = new Set(fileMappings.map(mapping => mapping.templateObjectId).filter((id): id is string => typeof id === "string"));
+    const fileSteps = Array.isArray(body.createSteps) ? body.createSteps.filter((step): step is Record<string, unknown> =>
+      Boolean(step && typeof step === "object" && !Array.isArray(step))) : [];
+    const explicitSteps = createStepsChoice.value !== undefined ? parseCreateStepsOption(createStepsChoice.value) : fileSteps;
+    const explicitPlacementIds = new Set(explicitSteps.map(step => step.placementId).filter((id): id is string => typeof id === "string"));
+    const autoSteps = templateWorkflow.steps.filter(step => !mappedTemplateIds.has(step.pin.objectId)
+      && !explicitPlacementIds.has(step.placementId)).map(step => ({
+        placementId: step.placementId, parentPlacementId: step.parentPlacementId,
+        name: step.content.currentName ?? step.content.name, summary: step.content.summary ?? null,
+      }));
+    const createSteps = [...explicitSteps, ...autoSteps];
+    const fileScope = Array.isArray(body.scopeObjectIds) ? body.scopeObjectIds.filter((value): value is string => typeof value === "string") : [];
+    const scopeObjectIds = [...new Set([adoptTaskId, ...fileScope, ...parseScopeIds(option(opts, "scope"))])];
+    const structureMode = option(opts, "structure-mode") ?? (typeof body.structureMode === "string" ? body.structureMode : "APPLY");
+    if (structureMode !== "KEEP" && structureMode !== "APPLY") throw new XinzhiXiezuoError("ARGUMENT_ERROR", "--structure-mode 只能是 KEEP 或 APPLY。");
+    const effectiveFrom = option(opts, "effective-from") ?? (typeof body.effectiveFrom === "string" ? body.effectiveFrom : undefined);
+    adoptInput = { action: "adopt",
+      expectedWorkflowRevision: typeof body.expectedWorkflowRevision === "string" ? body.expectedWorkflowRevision : taskWorkflow.revision,
+      template, structureMode, scopeObjectIds, mappings, createSteps,
+      ...(effectiveFrom ? { effectiveFrom } : {}), note: option(opts, "note") ?? (typeof body.note === "string" ? body.note : "") };
+  } else if (file) {
+    const taskWorkflow = await context.client.getWorkflow(adoptTaskId, { limit: 200 });
+    const { taskId: _taskId, target: _target, expected: _expected, action: _action, preview: _preview,
+      previewToken: _previewToken, createSteps: _bodyCreateSteps, note: bodyNote, expectedWorkflowRevision: suppliedRevision, ...rest } = body;
+    adoptInput = { action: "adopt", ...rest,
+      expectedWorkflowRevision: typeof suppliedRevision === "string" ? suppliedRevision : taskWorkflow.revision,
+      note: option(opts, "note") ?? (typeof bodyNote === "string" ? bodyNote : "") };
+    if (Array.isArray(_bodyCreateSteps)) adoptInput.createSteps = _bodyCreateSteps;
+  } else {
+    throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow adopt 需要 --file <adopt.json|->，或 --template <templateObjectId> --create-steps。");
+  }
+  const localCreateSteps = Array.isArray(adoptInput.createSteps) ? adoptInput.createSteps as Record<string, unknown>[] : [];
+  if (flag(opts, "dry-run")) {
+    emit(json, { dryRun: true, action: "workflow/adopt", target: adoptTaskId,
+      command: { schemaVersion: "collaboration-command-v1", kind: "workflow", target: adoptTaskId, expected,
+        input: { ...adoptInput, preview: true } },
+      preview: { structureMode: adoptInput.structureMode ?? (localCreateSteps.length ? "APPLY" : "KEEP"),
+        wouldCreateSteps: localCreateSteps.length,
+        createSteps: localCreateSteps.map(step => ({ placementId: step.placementId, parentPlacementId: step.parentPlacementId, name: step.name })) } },
+      () => process.stdout.write(`dry-run：将采用模板${localCreateSteps.length ? `并新建 ${localCreateSteps.length} 个步骤` : ""}；未发送创建命令。\n`));
+    return 0;
+  }
+  const withClientWarnings = (result: any) => ({ ...result, warnings: [...((result.warnings as unknown[]) ?? []), ...context.client.warnings] });
+  if (flag(opts, "preview")) {
+    const preview = withClientWarnings((await context.client.workflowOperation(adoptTaskId, { ...adoptInput, preview: true }, expected)).result);
+    rememberSchemaDigest(context);
+    emit(json, preview, () => humanWorkflow(preview));
+    return 0;
+  }
+  let previewToken = option(opts, "preview-token");
+  if (!previewToken) {
+    const preview = (await context.client.workflowOperation(adoptTaskId, { ...adoptInput, preview: true }, expected)).result;
+    rememberSchemaDigest(context);
+    const candidate = typeof preview.reference === "string" ? preview.reference : preview.adoptionPreview?.previewToken;
+    if (typeof candidate !== "string") throw new XinzhiXiezuoError("INVALID_RESPONSE", "adopt 预览未返回 previewToken。");
+    previewToken = candidate;
+  }
+  const confirmed = (await context.client.workflowOperation(adoptTaskId, { ...adoptInput, previewToken }, expected)).result;
+  rememberSchemaDigest(context);
+  const workflowView = confirmed.workflow?.revision
+    ? await context.client.getWorkflow(adoptTaskId, { revision: confirmed.workflow.revision, limit: 200 }) : undefined;
+  const payload = withClientWarnings({ ...confirmed, ...(workflowView ? { workflowView } : {}) });
   emit(json, payload, () => humanWorkflow(payload));
   return 0;
 }
@@ -825,10 +963,10 @@ async function configCommand(opts: Record<string, OptionValue>, json: boolean): 
   const config = loadConfig();
   const apiBase = (() => { try { return baseConfig(opts, config); } catch { return config.apiBase ?? null; } })();
   const credential = apiBase ? loadCredential(apiBase) : undefined;
-  const agent = configuredAgent(config);
+  const clientIdentity = configuredClientIdentity(config, process.env, cliVersion());
   const payload = { configDir: configDir(), apiBase,
     organizationId: option(opts, "org") ?? config.organizationId ?? null, clientId: config.clientId ?? DEFAULT_CLIENT_ID,
-    agentBadgeId: agent.badgeId ?? null, agentDisplayName: agent.displayName ?? null,
+    clientName: clientIdentity.clientName, clientInstanceId: clientIdentity.clientInstanceId,
     hasCredential: Boolean(credential), credentialExpiresAt: credential?.expiresAt ? new Date(credential.expiresAt).toISOString() : null };
   emit(json, payload, () => process.stdout.write(`${JSON.stringify(payload, null, 2)}\n`));
   return 0;
@@ -838,7 +976,7 @@ function printHelp(): void {
   process.stdout.write(`xinzhi-cli ${packageVersion()} — 心织协作命令行
 
 用法：
-  xinzhi-cli login [--api-base <url>] [--org <id>] [--client-id <id>] [--scope <s>] [--redirect-port <port>] [--no-browser] [--agent-badge-id <id>] [--agent-display-name <name>]
+  xinzhi-cli login [--api-base <url>] [--org <id>] [--client-id <id>] [--scope <s>] [--redirect-port <port>] [--no-browser] [--client-name <name>]
   xinzhi-cli logout [--api-base <url>]
   xinzhi-cli doctor [--source platform|github-release|npm] [--skill-file <path>] [--json]
   xinzhi-cli check [--source platform|github-release|npm] [--json]
@@ -855,6 +993,7 @@ function printHelp(): void {
   xinzhi-cli xiezuo step status <step> --status <code-or-semantic> (--text ...|--text-file ...)
   xinzhi-cli xiezuo workflow create --file <draft.json|-> [--dry-run]
   xinzhi-cli xiezuo workflow patch --file <patch.json|-> --task <taskId> [--dry-run]
+  xinzhi-cli xiezuo workflow adopt --task <taskId> --template <templateObjectId> --create-steps [json|@file] [--preview] [--scope <ids>] [--dry-run]
   xinzhi-cli xiezuo command --file <command.json|->   # 含 task-brief 的 KEEP / UPDATE 复核
   xinzhi-cli xiezuo operation <operationId>
   xinzhi-cli xiezuo command --file <command.json|->
@@ -863,11 +1002,11 @@ function printHelp(): void {
 
 所有命令都支持 --json；--api-base 默认读取本地登录配置 / XINZHI_API_BASE，--org 默认读取配置 / XINZHI_ORG_ID。
 登录凭据仅保存在本机配置目录（默认 ~/.config/xinzhi-cli，可用 XINZHI_CLI_HOME 或 XDG_CONFIG_HOME 调整）。
-Agent 身份（仅展示/统计）：login 的 --agent-badge-id / --agent-display-name 写入本机默认，环境变量 XINZHI_AGENT_BADGE_ID / XINZHI_AGENT_DISPLAY_NAME 覆盖本次进程；每次请求自动带 x-wxt-agent-* 请求头。
+客户端身份（仅展示/统计）：--client-name 写入本机默认；环境变量 XINZHI_CLIENT_NAME / XINZHI_CLIENT_INSTANCE_ID 只覆盖本次进程。实例 ID 首次运行生成并保存在本机 config（0600），不跨用户复制；每次请求带 x-wxt-client-name / x-wxt-client-version / x-wxt-client-instance-id。
 版本：xinzhi-cli 与 xinzhi Skill 各有独立 SemVer；doctor 先读 24h 本地缓存（--refresh 强制刷新，--offline 不联网），
 check 手动检查并可指定 --source；来源不可达/超时/5xx 只显示旧缓存或 unknown，不阻塞。npm 只读官方 registry。
 upgrade 会先展示来源与 SHA-256 并需确认（--yes 可免交互），下载校验后才写入；git 源码安装不自动覆盖。
-平台级重要决策与记录概念：要人选择 → decision-request（由 Agent 创建，不要在进展里干等）；Agent 问题 → issue；提交成果 → attempt；人验收 → acceptance（PASS 必须逐项确认该 attempt 的全部成果）；补充意见 → intervention。不要替人写决定或验收，也不使用旧的「参与/更新/提交/确认」四组协作动作分组。
+平台级重要决策与记录概念：要人选择 → decision-request；待跟踪问题 → issue；交付成果 → deliverable；结构化异议 → objection；正式“不通过/退回” → review-verdict（带 roundId，每轮至多一条有效链）；补充意见 → intervention；人工步骤 → manual-step。不要替人写决定；旧记录类型已退役，不再写；不用旧的「参与/更新/提交/确认」分组。
 `);
 }
 function printXiezuoHelp(): void {
@@ -876,9 +1015,9 @@ function printXiezuoHelp(): void {
 先读 guide（平台 writebackGuide），再读 show（任务状态全景）；需要正文时用 step show 按分类读取。
 写回：step start / progress / content / complete / skip / status。所有写命令均带 expected revision，并在写后读回。
 任务简报：写入回执带 taskBriefReview.taskObjectIds 时，先读最新 brief 与可读证据；有变化就 task-brief UPDATE（≤160 字、单行，写最终结果/状态），不默认 KEEP；无旧文字不得 KEEP，先 UPDATE 写首条；简报不是证据。
-结构：workflow create 复用 publish-draft；workflow patch 一次提交新增/换父/改名改正文/提示/增删连线/移出（--dry-run 只读预览）。
+结构：workflow create 复用 publish-draft；workflow patch 一次提交新增/换父/改名改正文/提示/增删连线/移出（--dry-run 只读预览）；workflow adopt --template <id> --create-steps 按模板 placement 自动建正确归属的新步骤（默认先预览再确认，--preview 只看预览，--dry-run 不发写命令）。
 step content --sync-pin 用一条 patch 同时落定正文与 pin；不带 --sync-pin 时仍分开写并如实提示 pin 落后。
-平台级重要决策与记录概念：要人选择 → decision-request（由 Agent 创建，不要在进展里干等）；Agent 问题 → issue；提交成果 → attempt；人验收 → acceptance（PASS 必须逐项确认该 attempt 的全部成果）；补充意见 → intervention。不要替人写决定或验收，也不使用旧的「参与/更新/提交/确认」四组协作动作分组。
+平台级重要决策与记录概念：要人选择 → decision-request；待跟踪问题 → issue；交付成果 → deliverable；结构化异议 → objection；正式“不通过/退回” → review-verdict（带 roundId，每轮至多一条有效链）；补充意见 → intervention；人工步骤 → manual-step。不要替人写决定；旧记录类型已退役，不再写；不用旧的「参与/更新/提交/确认」分组。
 `);
 }
 

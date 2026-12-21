@@ -1,4 +1,5 @@
 import { chmodSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import { XinzhiXiezuoError } from "./errors.js";
@@ -6,8 +7,8 @@ import { XinzhiXiezuoError } from "./errors.js";
 export const DEFAULT_CLIENT_ID = "xinzhi-cli";
 export const DEFAULT_SCOPES = "collaboration:read:v2 collaboration:write:v2 offline_access";
 export const DEFAULT_REDIRECT_URI = "http://127.0.0.1:53682/callback";
-export const AGENT_BADGE_ID_ENV = "XINZHI_AGENT_BADGE_ID";
-export const AGENT_DISPLAY_NAME_ENV = "XINZHI_AGENT_DISPLAY_NAME";
+export const CLIENT_NAME_ENV = "XINZHI_CLIENT_NAME";
+export const CLIENT_INSTANCE_ID_ENV = "XINZHI_CLIENT_INSTANCE_ID";
 
 export interface CliConfig {
   apiBase?: string;
@@ -16,33 +17,44 @@ export interface CliConfig {
   resource?: string;
   scopes?: string;
   redirectUri?: string;
-  /** Default Agent badge id for this machine (login --agent-badge-id). */
-  agentBadgeId?: string;
-  /** Default Agent display name for agents not registered in the badge catalog. */
-  agentDisplayName?: string;
+  /** Optional self-reported client product name; defaults to xinzhi-cli. */
+  clientName?: string;
+  /** Stable random instance id, stored per install × OS user (config file 0600). */
+  clientInstanceId?: string;
   schemaDigests?: Record<string, string>;
   [key: string]: unknown;
 }
 
-export interface ResolvedCliAgent {
-  badgeId?: string;
-  displayName?: string;
+export interface ResolvedCliClient {
+  clientName: string;
+  clientVersion?: string;
+  clientInstanceId: string;
 }
 
-/**
- * Environment variables describe the Agent for one CLI process and win over the
- * local login default as a whole group (one Agent per process can still differ
- * from the stored default). Empty values are treated as absent.
- */
-export function configuredAgent(config: CliConfig, environment: NodeJS.ProcessEnv = process.env): ResolvedCliAgent {
-  const envBadgeId = environment[AGENT_BADGE_ID_ENV]?.trim();
-  const envDisplayName = environment[AGENT_DISPLAY_NAME_ENV]?.trim();
-  if (envBadgeId || envDisplayName) {
-    return { ...(envBadgeId ? { badgeId: envBadgeId } : {}), ...(envDisplayName ? { displayName: envDisplayName } : {}) };
+const CLIENT_INSTANCE_ID = /^[A-Za-z0-9._:-]{1,128}$/u;
+
+/** Resolve the client identity for this process. The instance id is generated
+ * once with randomUUID and persisted in the per-OS-user config file; an
+ * environment override applies to this process only and is never written.
+ * Old agentBadgeId/agentDisplayName keys are ignored. */
+export function configuredClientIdentity(
+  config: CliConfig, environment: NodeJS.ProcessEnv = process.env, version?: string,
+): ResolvedCliClient {
+  const envName = environment[CLIENT_NAME_ENV]?.trim();
+  const name = envName || (typeof config.clientName === "string" ? config.clientName.trim() : "") || "xinzhi-cli";
+  const envInstance = environment[CLIENT_INSTANCE_ID_ENV]?.trim();
+  let instanceId = envInstance && CLIENT_INSTANCE_ID.test(envInstance) ? envInstance : "";
+  if (!instanceId) {
+    instanceId = typeof config.clientInstanceId === "string" && CLIENT_INSTANCE_ID.test(config.clientInstanceId.trim())
+      ? config.clientInstanceId.trim() : "";
   }
-  const badgeId = typeof config.agentBadgeId === "string" ? config.agentBadgeId.trim() : "";
-  const displayName = typeof config.agentDisplayName === "string" ? config.agentDisplayName.trim() : "";
-  return { ...(badgeId ? { badgeId } : {}), ...(displayName ? { displayName } : {}) };
+  if (!instanceId && !envInstance) {
+    instanceId = randomUUID();
+    config.clientInstanceId = instanceId;
+    saveConfig(config);
+  }
+  if (!instanceId) instanceId = randomUUID();
+  return { clientName: name, ...(version ? { clientVersion: version } : {}), clientInstanceId: instanceId };
 }
 
 export interface StoredCredential {

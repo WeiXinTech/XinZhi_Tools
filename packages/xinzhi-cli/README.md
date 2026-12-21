@@ -4,7 +4,7 @@
 
 ## 包与入口
 
-- 包名：`@weixintech/xinzhi-cli`（当前工作区包与对外 npm 包名一致）；配套的 `@weixintech/xinzhi-skill` 包在 `packages/xinzhi-skill/`。两个包当前均为 `0.1.2`，使用同一版本号；**当前不发布 npm 包**（2026-12-19 用户决定：没有 npm 账号，npm 发布取消），分发走本站下载与 GitHub Release。
+- 包名：`@weixintech/xinzhi-cli`（当前工作区包与对外 npm 包名一致）；配套的 `@weixintech/xinzhi-skill` 包在 `packages/xinzhi-skill/`。两个包当前均为 `0.1.3`，使用同一版本号；**当前不发布 npm 包**（2026-12-19 用户决定：没有 npm 账号，npm 发布取消），分发走本站下载与 GitHub Release。
 - 唯一可执行入口：`xinzhi-cli`。本期协作命令都在 `xiezuo` 子命令组；登录、退出、配置等通用命令在顶层。
 - 入口再次确认：`xinzhi-cli xiezuo guide`、`xinzhi-cli xiezuo show <task>`、`xinzhi-cli xiezuo step show <step> --category input`。
 - 所有命令支持 `--json`，机器读取时 stdout 只有一份 JSON。需要大段正文时只接受 `--input-file` / `--process-file` / `--output-file` 或 `--text-file -`。
@@ -18,10 +18,10 @@ npm link -w @weixintech/xinzhi-cli   # 可选：把 xinzhi-cli 放入 PATH
 xinzhi-cli --help
 ```
 
-连接说明页的“本地工具”区块提供本包的 `xinzhi-cli-0.1.2.tgz` 与 `xinzhi-SKILL.md` 下载（只含工具与说明，不含账号、企业、任务数据或凭据；附 SHA-256 与大小）。下载后可：
+连接说明页的“本地工具”区块提供本包的 `xinzhi-cli-0.1.3.tgz` 与 `xinzhi-SKILL.md` 下载（只含工具与说明，不含账号、企业、任务数据或凭据；附 SHA-256 与大小）。下载后可：
 
 ```sh
-npm install --global ./xinzhi-cli-0.1.2.tgz
+npm install --global ./xinzhi-cli-0.1.3.tgz
 # 把 xinzhi-SKILL.md 安装为 Agent 的 skills/xinzhi/SKILL.md（旧 skills/xinzhi-xiezuo 请迁移并删除，避免重复加载）
 xinzhi-cli xiezuo guide --json
 xinzhi-cli xiezuo show <taskObjectId> --json
@@ -95,6 +95,7 @@ xinzhi-cli xiezuo operation <operationId>             # 按原 operationId 查�
 xinzhi-cli xiezuo command --file ./command.json       # 通用 command 入口
 xinzhi-cli xiezuo workflow create --file ./draft.json [--dry-run]
 xinzhi-cli xiezuo workflow patch --file ./patch.json --task <taskId> [--dry-run]
+xinzhi-cli xiezuo workflow adopt --task <taskId> --template <templateObjectId> --create-steps [--preview] [--scope <ids>] [--dry-run]
 ```
 
 - `start` / `complete` / `skip` 分别按语义 `running` / `completed`（也接受 `done`）/ `cancelled` 从步骤当前 defaults 的可用状态中解析实际状态码；找不到就不发写请求，并列出可用状态。`--status` 可以传状态码或语义。
@@ -103,6 +104,8 @@ xinzhi-cli xiezuo workflow patch --file ./patch.json --task <taskId> [--dry-run]
 - `step complete` 发现某个正文分类为空/未提供时只提示事实并继续，不阻断，也不需要 `--force`。
 - `step content --sync-pin` 用一条 `workflow/patch` 命令同时落下正文和 pin（内部仍是一次标准 command、一个 operationId）；不带 `--sync-pin` 时仍先写正文，再读回并如实提示 pin 落后。正文所属任务通常从对象的负责人链推断，也可用 `--task <taskId>` 明确指定。
 - `workflow create --file <draft.json>` 是现有 `workflow/publish-draft` 的薄封装；`workflow patch --file <patch.json> --task <taskId>` 是现有 `workflow` 命令 `patch` action 的薄封装。两份文件都支持 `-` 从 stdin 读取，`--dry-run` 只读当前状态并输出即将提交的 command 与步骤树预览，不发送写入。
+- `workflow adopt --task <taskId> --template <templateObjectId> --create-steps` 是 `workflow` 命令 `adopt` 的便捷封装：只读取当前任务与模板结构，自动以模板 placements 生成 `createSteps`、根任务 mapping 与 scope（默认 `[taskId]`，可用 `--scope` 追加），不再手写 mappings 或新对象；新步骤自动拥有 `ownerObjectId`=根任务/父步骤对象、`accessMode=INHERIT`、`PRIVATE`。默认先发预览再确认（APPLY 预览→previewToken→确认）；`--preview` 只返回预览（含 `wouldCreateSteps` 与 `warnings`），`--dry-run` 只读渲染即将提交的 command。`--create-steps` 也可带 `<json|@file>` 指定显式 createSteps；`--file <adopt.json|-> --create-steps` 会保留文件中显式 mappings 的已有步骤（不按名称猜身份），仅为其余未映射模板 placement 自动补 createSteps，并由 CLI 补齐 expected 版本。
+- **步骤归属警告**：`workflow adopt` 的预览与 `workflow adopt` / `workflow patch` 的回执（patch 目前没有服务端预览）如包含 `warnings[].code === "STEP_NOT_OWNED"`（带 `objectId` 与说明），表示该步骤绑定的对象仍是顶层独立任务，会单独出现在任务列表；这不是硬拒绝，但应显式处理或改用受控的 `workflow.repair-step-ownership` 流程（先预览，再确认；整笔事务失败回滚）。新步骤优先 `createSteps`（`KEEP` 不接受 `createSteps`，结构变更用 `APPLY`）；若必须普通 `create`，必须传 `ownerObjectId`=父步骤/根任务，不要先裸 create 再 adopt。
 - 写请求携带当前 `controlRevision`（正文用 `contentRevision`）作为 expected，返回 operationId 后自动读回对象。网络中断时不会自动换 operationId 重试：按提示用 `xinzhi-cli xiezuo operation <operationId>` 查询原操作。
 - 没有 `next` / `lint`，不做“下一步建议”或“缺正文/依赖就不让完成”的客户端逻辑。
 
@@ -112,7 +115,7 @@ xinzhi-cli xiezuo workflow patch --file ./patch.json --task <taskId> [--dry-run]
 
 - 进展、结果或卡点变化就 `UPDATE`，写 ≤160 字、单行的当前简报并选择最新可读证据；不要默认 `KEEP`，`KEEP` 只在原句仍准确时使用。
 - 没有旧文字时不能 `KEEP`（保持 pending）：先 `UPDATE` 写首条，不能出现 reviewed 却无文字。
-- 阶段完成、验收/发布完成、阻塞/解除阻塞、最终收尾都要复核；最后一条写最终结果/状态。相同文字重复 `KEEP` 的历史显示「保持原句」，不改写历史。
+- 阶段完成、评审/发布完成、阻塞/解除阻塞、最终收尾都要复核；最后一条写最终结果/状态。相同文字重复 `KEEP` 的历史显示「保持原句」，不改写历史。
 - CLI 可通过通用命令入口提交 `task-brief`（入参加 `expectedRevision`、`reviewToken`，`UPDATE` 再带 `text` 与至少一条 `evidence`）：`xinzhi-cli xiezuo command --file task-brief-command.json`。
 
 ### workflow patch 文件

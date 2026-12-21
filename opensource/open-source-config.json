@@ -12,7 +12,7 @@
   "publicPackages": {
     "cli": {
       "name": "@weixintech/xinzhi-cli",
-      "version": "0.1.2",
+      "version": "0.1.4",
       "directory": "packages/xinzhi-cli",
       "license": "Apache-2.0",
       "licenseFiles": [
@@ -38,7 +38,7 @@
     },
     "skill": {
       "name": "@weixintech/xinzhi-skill",
-      "version": "0.1.2",
+      "version": "0.1.4",
       "directory": "packages/xinzhi-skill",
       "license": "CC-BY-4.0",
       "licenseFiles": [
@@ -138,6 +138,7 @@
       "S11",
       "S12"
     ],
-    "repositoryStatus": "set-awaiting-s12-release"
+    "repositoryStatus": "set-awaiting-s12-release",
+    "sourceRepositorySlug": "weixintech/XinZhi_Tools"
   }
 }
