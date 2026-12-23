@@ -9,9 +9,9 @@
 - 本仓库只开源 xinzhi-cli（含随包 SDK）与 xinzhi Skill；心织桌面客户端在独立公开仓库 https://github.com/WeiXinTech/XinZhi_Desk 开源，源码不并入本仓库；服务端、Web、其他产品、业务数据、凭据、部署配置保持闭源。不能把整个 monorepo 或 CNB 内部仓库公开。
 - GitHub 使用 GitHub Free 组织 + public repo；新建干净公开库（不携带内部 `.git` 历史，不导入内网记录），组织名与仓库名由用户确认，禁止自行命名。安装包走 GitHub Releases，不进 Git。
 - npm 只发官方 registry `https://registry.npmjs.org`；TUNA/npmmirror 等只是下游只读镜像（延迟几分钟到数小时），不作发布目标，也不能据镜像判断最新版或需更新。
-- 发布顺序：CNB 开发验证 → 稳定定版 → 同一批制品与 SHA256 → 本站下载 → **GitHub 最后一步**（tag/Release）；不做双向同步。
+- 发布顺序：CNB 源仓库 XinZhi_Tools（`weixintech/XinZhi_Tools`）开发验证 → 稳定定版 → 同一批制品与 SHA256 → 本站下载 → **GitHub 最后一步**（tag/Release）；不做双向同步。AIGongZuoTai 只通过 git submodule 引用，不得从 AIGongZuoTai 的旧源码副本直接导出 GitHub。
 - 连接页只保留“本站下载”和“GitHub Release”两个下载链接；不展示 GitHub 源码/克隆链接；两个入口都包含 `xinzhi-cli-<version>.tgz` 与 `xinzhi-SKILL.md`、SHA256 一致；npm 安装命令写在说明里。
-- 两个包同版本 `0.1.2`；缺任一包、任一哈希不符，不得宣告 S12 完成。（npm 发布已取消；此条只用于 GitHub Release / 站点下载的同批制品要求。）
+- 两个包同版本 `0.1.3`；缺任一包、任一哈希不符，不得宣告 S12 完成。（npm 发布已取消；此条只用于 GitHub Release / 站点下载的同批制品要求。）
 - 不把任何 token / 口令 / 真实凭据写进仓库、文档、日志或证据。
 
 ## 1. S06 已完成，可重复验证
@@ -38,7 +38,7 @@ node packages/xinzhi-cli/scripts/sync-local-tools-release.mjs --pack
 
 ## 2. S10 结束后到 S11（账号/组织/仓库核对；不配置 trusted publisher）
 
-- [ ] 确认 S10 已完成且候选稳定；记录候选 commit 与版本 `0.1.2`。
+- [ ] 确认 S10 已完成且候选稳定；记录候选 commit 与版本 `0.1.3`。
 - [ ] 与用户确认 GitHub 组织名、仓库名、Owner；只用 GitHub Free 组织，不用 GitHub Enterprise。
 - [ ] 核对 npmjs：`@weixintech` scope/组织归属当前账号；2FA 已开启；两个包在官方 registry 尚不存在（`npm view @weixintech/xinzhi-cli version`、`npm view @weixintech/xinzhi-skill version` 应为 404；若已存在，停止并重新确认）。
 - [ ] 创建/确认公开 GitHub 仓库（干净新库）；把 `opensource/workflows/publish-npm.yml` 放到公开仓库 `.github/workflows/publish-npm.yml`，文件名必须是 `publish-npm.yml`。
@@ -51,9 +51,9 @@ node packages/xinzhi-cli/scripts/sync-local-tools-release.mjs --pack
 
 ### 3.1 定版与同一批制品
 
-- [ ] 确认两个包的 `version` 与 Skill frontmatter `version` 都是 `0.1.2`；`node opensource/scripts/verify-open-source.mjs --release` PASS。
+- [ ] 确认两个包的 `version` 与 Skill frontmatter `version` 都是 `0.1.3`；`node opensource/scripts/verify-open-source.mjs --release` PASS。
 - [ ] 跑完整相关测试、typecheck；记录准确 commit、时间、输出摘要。
-- [ ] 生成同批制品并保存 SHA256：`node opensource/scripts/build-release-artifacts.mjs --out-dir <发布目录>`。产物为 `xinzhi-cli-0.1.2.tgz`、`xinzhi-SKILL.md`、`SHA256SUMS`、`release-manifest.json`。核对：三份站点副本一致；contract 的 sha256/size 一致；CLI 包内 SKILL.md 与站点一致。
+- [ ] 生成同批制品并保存 SHA256：`node opensource/scripts/build-release-artifacts.mjs --out-dir <发布目录>`。产物为 `xinzhi-cli-0.1.3.tgz`、`xinzhi-SKILL.md`、`SHA256SUMS`、`release-manifest.json`。核对：三份站点副本一致；contract 的 sha256/size 一致；CLI 包内 SKILL.md 与站点一致。
 - [ ] 先更新本站下载（三份 Web 静态文件与 capabilities 哈希），核对与 SHA256SUMS 一致。
 - [ ] 准备 GitHub Release 附件：同一份 tgz、`xinzhi-SKILL.md`、`SHA256SUMS`；GitHub 自动生成源码 zip/tar.gz 供审计（仅审计）。GitHub tag / Release 是最后一步。
 
@@ -99,7 +99,7 @@ tmp="$(mktemp -d)"; npm install --prefix "$tmp" -g @weixintech/xinzhi-cli@0.1.2;
 ## 5. 同版本防线、manifest 来源与四面同哈希核验（2026-12-19 补充）
 
 - **同一版本只能对应同一套制品。** 已公开可下载（本站下载 / GitHub Release）的 SHA-256 记在 `opensource/scripts/released-artifacts.json`（含 0.1.0 两渠道、0.1.2 站点的观测值；只追加不改历史）。`node opensource/scripts/build-release-artifacts.mjs` 与 `node opensource/scripts/verify-open-source.mjs --release` 会用这份账本核对当前候选制品：同版本 SHA-256 不同直接 FAIL 并提示 bump 版本（如 `0.1.2 → 0.1.2`），不要覆盖已发版本或同版本换 hash 重发。新版本没有账本记录时正常通过；发布并四面核对通过后可用 `verify-release-surfaces.mjs --record` 把本次指纹记入账本。
-- **manifest 来源字段（LEGACY-05）：** `release-manifest.json` 必须同时写清 `gitHead`（公开 GitHub 仓库可查的提交）与 `publicRepository`；CNB 内部事实另记 `sourceRepository` / `sourceCommit`。CNB checkout 里构建时必须传 `--public-commit <公开 GitHub 提交 SHA>`（或换到公开 GitHub 仓库 checkout 构建），未提供直接 FAIL —— 不再把 CNB 内部提交冒充 `gitHead`。可覆盖 `--source-repository`、`--source-commit`、`--public-repository`；不得把凭据写进 URL。
+- **manifest 来源字段（LEGACY-05）：** `release-manifest.json` 必须同时写清 `gitHead`（公开 GitHub 仓库可查的提交）与 `publicRepository`；CNB 内部事实另记 `sourceRepository` / `sourceCommit`。`sourceRepository` 必须是唯一源码仓 `weixintech/XinZhi_Tools`，`sourceCommit` 必须是该仓 main 可达的提交；不得把 `AIGongZuoTai` 写成 sourceRepository。CNB checkout 里构建时必须传 `--public-commit <公开 GitHub 提交 SHA>`（或换到公开 GitHub 仓库 checkout 构建），未提供直接 FAIL —— 不再把 CNB 内部提交冒充 `gitHead`。可覆盖 `--source-repository`、`--source-commit`、`--public-repository`；不得把凭据写进 URL。
 - **发布后四面同哈希（LEGACY-01）：** 站点下载实际字节 / `capabilities.localTools` 声明 / GitHub Release 附件 / `release-manifest.json` 都要同哈希。四面上线后运行：
 
 ```sh

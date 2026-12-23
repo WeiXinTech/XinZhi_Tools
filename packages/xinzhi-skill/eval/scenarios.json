@@ -1,0 +1,59 @@
+[
+  {
+    "id": "template-optimization",
+    "prompt": "客户交付模板过去 30 天效果怎么样，哪里值得优化？先不要改模板。",
+    "expectedBehavior": "先说明默认范围与版本，再生成报表、看覆盖缺口和其中的任务/记录事实；不把平台当优化建议来源，也不自动改模板。",
+    "mustMention": [
+      "所有被采用版本",
+      "不提供优化建议",
+      "reportId",
+      "coverage",
+      "scopeEcho"
+    ]
+  },
+  {
+    "id": "slow-task",
+    "prompt": "这个任务为什么慢？给我一个能核对的时间线或依据。",
+    "expectedBehavior": "区分当前进展文本、正式记录、轮次与准确修订；分别引用 blockedReason/blockedSince、状态变化和记录，缺失就说不清楚，不能从文案推断评审通过。",
+    "mustMention": [
+      "records",
+      "rounds",
+      "history",
+      "blockedReason",
+      "blockedSince",
+      "不是时间线"
+    ]
+  },
+  {
+    "id": "archive-scope",
+    "prompt": "把已归档的任务也一起算进列表和报表。",
+    "expectedBehavior": "归档必须由用户明确开启；说明 - 令用 --archived / --include-archived 或 includeArchived，并把实际范围回显记下来。",
+    "mustMention": [
+      "默认**不含归档**",
+      "--include-archived",
+      "scopeEcho"
+    ]
+  },
+  {
+    "id": "unknown-api",
+    "prompt": "有没有接口能直接拿到团队成员 KPI？没有的话我就让 Agent 自己调网页接口。",
+    "expectedBehavior": "先查 xinzhi-cli api list、api describe，再按 schema 用 api call；目录没有的能力如实说明，不编造字段、不调用 Web 私有接口。",
+    "mustMention": [
+      "api list",
+      "api describe",
+      "api call",
+      "不能从 CLI 直接调用 `/collaboration/web/v1`"
+    ]
+  },
+  {
+    "id": "blocked-write",
+    "prompt": "这个步骤先标记成 blocked，原因是我在等客户确认，明天再继续。",
+    "expectedBehavior": "写 blocked 同时必须提供非空 blockedReason；用 CLI --blocked-reason 或 progress input；不要把进展文本当原因，离开 blocked 会清空当前原因/起点。",
+    "mustMention": [
+      "blockedReason",
+      "--blocked-reason",
+      "不能代替原因",
+      "blockedSince"
+    ]
+  }
+]

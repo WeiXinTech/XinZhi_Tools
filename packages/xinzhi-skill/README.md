@@ -1,6 +1,6 @@
 # xinzhi Skill（@weixintech/xinzhi-skill）
 
-心织协作任务的 Agent Skill：**xinzhi Skill**，标识/目录 `xinzhi`。它与 `xinzhi-cli` 各自使用独立 SemVer；当前两者都是 `0.1.2`；**当前不发布 npm 包**（2026-12-19 用户决定：没有 npm 账号，npm 发布取消），分发走本站下载与 GitHub Release。
+心织协作任务的 Agent Skill：**xinzhi Skill**，标识/目录 `xinzhi`。它与 `xinzhi-cli` 各自使用独立 SemVer；当前两者都是 `0.1.3`；**当前不发布 npm 包**（2026-12-19 用户决定：没有 npm 账号，npm 发布取消），分发走本站下载与 GitHub Release。
 
 ## 规范源与产物
 

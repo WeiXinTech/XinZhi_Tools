@@ -8,8 +8,8 @@
 
 | 公开物 | 仓库内源目录 | npm 包 | 版本 | 许可 |
 |---|---|---|---|---|
-| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.2 | 代码 Apache-2.0；文档/Skill 文本 CC-BY-4.0 |
-| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.2 | Skill 文本/文档 CC-BY-4.0；构建与测试脚本 Apache-2.0 |
+| xinzhi-cli（含随包 SDK） | `packages/xinzhi-cli/` | `@weixintech/xinzhi-cli` | 0.1.3 | 代码 Apache-2.0；文档/Skill 文本 CC-BY-4.0 |
+| xinzhi Skill | `packages/xinzhi-skill/` | `@weixintech/xinzhi-skill` | 0.1.3 | Skill 文本/文档 CC-BY-4.0；构建与测试脚本 Apache-2.0 |
 
 CLI 与 SDK 同包：`packages/xinzhi-cli/` 的 `src/` 与 `dist/` 就是 `xinzhi-cli` 可执行入口和 SDK，不单独发布 SDK 包，也不单独承诺独立 SDK 的兼容性。
 
@@ -18,7 +18,7 @@ CLI 与 SDK 同包：`packages/xinzhi-cli/` 的 `src/` 与 `dist/` 就是 `xinzh
 1. `packages/xinzhi-cli/`：CLI/SDK 源码、测试、README、自包含 SKILL.md、许可与声明；
 2. `packages/xinzhi-skill/`：Skill 规范源（`SKILL.md` + `references/*.md`）、生成器与测试、README、许可与声明；
 3. `opensource/`：许可与声明、本文、检查清单、检查脚本、发布 workflow 模板；
-4. 同版本的构建制品：`xinzhi-cli-0.1.2.tgz`、`xinzhi-SKILL.md`。它们由构建生成，走本站下载与 GitHub Releases，**不进入 Git 源码树**。
+4. 同版本的构建制品：`xinzhi-cli-0.1.3.tgz`、`xinzhi-SKILL.md`。它们由构建生成，走本站下载与 GitHub Releases，**不进入 Git 源码树**。
 
 公开仓库导出从以上范围取文件；导出时不带内部 `.git` 历史或内部记录。S11 已确认保持 `packages/xinzhi-cli/`、`packages/xinzhi-skill/` 与 `opensource/` 的目录布局，并在公开导出根增加最小 `package.json`、`package-lock.json`、`tsconfig.base.json`、根 README、`.github/workflows/publish-npm.yml`。
 
@@ -39,7 +39,7 @@ CLI 与 SDK 同包：`packages/xinzhi-cli/` 的 `src/` 与 `dist/` 就是 `xinzh
 
 ## 发布顺序与边界（U-01/U-06/V-11）
 
-1. CNB 内部开发、验证（S06→S10），稳定后定版；
+1. CNB 源仓库 XinZhi_Tools（`weixintech/XinZhi_Tools`）内开发、验证（S06→S10），稳定后定版；AIGongZuoTai 仅通过 git submodule 引用；
 2. 生成同一批带版本制品与 SHA256（`opensource/scripts/build-release-artifacts.mjs`）；
 3. 先更新本站下载；
 4. S11 只核对/确认 GitHub Free 组织（public repo）与公开仓库；npm 发布已取消（没有 npm 账号，不发布 npm 包）；

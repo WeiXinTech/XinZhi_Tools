@@ -71,6 +71,42 @@
           }
         ]
       }
+    ],
+    "0.1.4": [
+      {
+        "channel": "site+github-release",
+        "observedAt": "2026-12-21T05:34:07.736Z",
+        "files": [
+          {
+            "name": "xinzhi-cli-0.1.4.tgz",
+            "sha256": "554525a11346934aa1be439a30becac84895d910c689772f2386e862872d5c2b",
+            "size": 76617
+          },
+          {
+            "name": "xinzhi-SKILL.md",
+            "sha256": "a095a7aefe1a198077b17b3f5694e49dace3c200e4b2b479bec209b7d55d0693",
+            "size": 19558
+          }
+        ]
+      }
+    ],
+    "0.1.5": [
+      {
+        "channel": "site+github-release",
+        "observedAt": "2026-12-21T17:33:40.414Z",
+        "files": [
+          {
+            "name": "xinzhi-cli-0.1.5.tgz",
+            "sha256": "eddeff375fb58dd08b7387770c8b87c44c4b1cb3ba2e17a3df898432f1693765",
+            "size": 76870
+          },
+          {
+            "name": "xinzhi-SKILL.md",
+            "sha256": "2e9b15ddf631668bcdb3ea25801dbccb062a790a65a57b7fabeafc41ac844440",
+            "size": 19764
+          }
+        ]
+      }
     ]
   }
 }

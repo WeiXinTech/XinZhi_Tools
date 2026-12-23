@@ -2,7 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import type {
   AvailableStatusView, CategoryMetadata, CollaborationCapabilities, CollaborationObjectView, CollaborationResult,
   CollaborationSourceRangeView, CollaborationStatusSemantic, ContentCategory, FieldHintValues, WorkflowLinkView,
-  WorkflowStepStatesView, WorkflowStepView, WorkflowView, WritebackGuideView, CollaborationOrganizationsView,
+  WorkflowContentAdoptionView, WorkflowStepStatesView, WorkflowStepView, WorkflowView, WritebackGuideView, CollaborationOrganizationsView,
 } from "./contracts.js";
 import { XinzhiXiezuoError } from "./errors.js";
 import { GENERATED_SCHEMA_DIGEST } from "./generated-schema.js";
@@ -11,18 +11,11 @@ import { cliVersion } from "./version.js";
 
 export type FetchLike = typeof fetch;
 export type XiezuoInvocationChannel = "sdk" | "cli" | "http_api" | "api";
-export interface XiezuoAgentOptions {
-  /** Catalog badge id (for example `dsh`); wins over the display name. */
-  badgeId?: string;
-  /** Display-name fallback for an Agent not registered in the catalog. */
-  displayName?: string;
-  /** Aliases for the HTTP header names. */
-  agentBadgeId?: string;
-  agentDisplayName?: string;
-}
 const categories: readonly ContentCategory[] = ["input", "process", "output"];
 const defaultCategoryLabels: Record<ContentCategory, string> = { input: "任务主体", process: "任务执行方案", output: "交付物" };
 const defaultRangeBytes = 262_144;
+const contentAdoptionKey = (workflowObjectId: string, workflowRevision: string, placementId: string) =>
+  JSON.stringify([workflowObjectId, workflowRevision, placementId]);
 
 export interface XiezuoClientOptions {
   apiBase: string;
@@ -40,13 +33,10 @@ export interface XiezuoClientOptions {
   cliVersion?: string;
   /** Optional SemVer of the Skill currently driving the Agent; sent when known. */
   skillVersion?: string;
-  /** Optional Agent identity sent on every request. Display/statistics only.
-   * A string is the badge id; an object may carry badgeId and/or displayName.
-   * Configure once here instead of per call. */
-  agent?: string | XiezuoAgentOptions;
-  /** Convenience aliases for the same default Agent identity. */
-  agentBadgeId?: string;
-  agentDisplayName?: string;
+  /** Optional task-list short brand name (1–8 Unicode chars, no whitespace). Display/statistics only. */
+  clientName?: string;
+  clientVersion?: string;
+  clientInstanceId?: string;
   /** Optional invocation channel claim. The SDK defaults to `sdk`; the CLI
    * uses `cli`; direct HTTP callers send their own header. */
   invocationChannel?: XiezuoInvocationChannel;
@@ -71,9 +61,13 @@ export interface ShowStep {
   legacyBodyBytes: number;
   progressUpdatedAt: string | null;
   progress: string | null;
+  blockedReason?: string | null;
+  blockedSince?: string | null;
   archived: boolean | null;
   deleted: boolean | null;
   pinBehind: boolean | null;
+  /** Server-provided source-revision adoption state for this placement. */
+  contentAdoption: WorkflowContentAdoptionView | null;
   missingState: boolean;
   dependsOn: string[];
   actions: string[];
@@ -140,10 +134,62 @@ export interface StepContentResult {
   warnings: string[];
 }
 
+export interface CollaborationOperationView {
+  operationId: string;
+  title: string;
+  kind: "read" | "write" | "manage" | "action";
+  group: { id: string; title: string };
+  http: { method: "GET" | "POST" | "DELETE"; path: string; pathParams: string[] };
+  mcpTools: string[];
+  requiresScopes: string[];
+  readOnly: boolean;
+  inputTransport: "query" | "body" | "none";
+  inputSchemaRef: string | null;
+  schemaRef: string;
+  inputGuide: string;
+  outputGuide: string;
+  permissionGuide: string;
+  recoveryGuide: string;
+  pagination: string;
+  idempotency: string;
+  sideEffects: string;
+  deprecated: boolean;
+  replacedBy: string | null;
+  note: string | null;
+  example: { method: string; path: string; input: Record<string, string | null> };
+}
+
+export interface CollaborationOperationsCatalogView {
+  schemaVersion: string;
+  catalogVersion: number;
+  schemaUrl: string;
+  coverage: Record<string, unknown>;
+  operations: CollaborationOperationView[];
+}
+
 export interface WorkflowMutationResult {
   operationId: string;
   result: CollaborationResult;
   workflow: WorkflowView;
+}
+
+export interface WorkflowContentAdoptionTarget {
+  placementId: string;
+  contentRevision: string;
+}
+
+export interface WorkflowContentAdoptionCandidate extends WorkflowContentAdoptionView {
+  name: string | null;
+}
+
+export interface WorkflowContentAdoptionPlan {
+  taskId: string;
+  expectedWorkflowRevision: string;
+  headRevision: string | null;
+  expected: { control: string };
+  selected: WorkflowContentAdoptionCandidate[];
+  /** All currently readable placements with their server-provided adoption state. */
+  contentAdoptions: WorkflowContentAdoptionView[];
 }
 
 export function newOperationIdentity(): { operationId: string; idempotencyKey: string } {
@@ -162,8 +208,9 @@ export class XiezuoClient {
   readonly apiBase: string;
   readonly organizationId?: string;
   readonly warnings: string[] = [];
-  readonly agentBadgeId?: string;
-  readonly agentDisplayName?: string;
+  readonly clientName?: string;
+  readonly clientVersion?: string;
+  readonly clientInstanceId?: string;
   readonly invocationChannel: XiezuoInvocationChannel;
   schemaDrift?: { previous: string; current: string; message: string };
   private accessToken: string;
@@ -183,11 +230,9 @@ export class XiezuoClient {
     this.organizationId = options.organizationId;
     this.accessToken = options.accessToken;
     this.fetchImpl = options.fetch ?? fetch;
-    const declared = typeof options.agent === "string" ? { badgeId: options.agent } : options.agent ?? {};
-    const badgeId = (declared.badgeId ?? declared.agentBadgeId ?? options.agentBadgeId)?.trim();
-    const displayName = (declared.displayName ?? declared.agentDisplayName ?? options.agentDisplayName)?.trim();
-    this.agentBadgeId = badgeId || undefined;
-    this.agentDisplayName = displayName || undefined;
+    this.clientName = options.clientName?.trim() || undefined;
+    this.clientVersion = options.clientVersion?.trim() || undefined;
+    this.clientInstanceId = options.clientInstanceId?.trim() || undefined;
     this.invocationChannel = options.invocationChannel ?? "sdk";
   }
 
@@ -216,8 +261,11 @@ export class XiezuoClient {
       "x-xinzhi-cli-version": this.options.cliVersion ?? cliVersion(),
       ...(this.options.skillVersion ? { "x-xinzhi-skill-version": this.options.skillVersion } : {}),
     };
-    if (this.agentBadgeId) headers["x-wxt-agent-badge-id"] = this.agentBadgeId;
-    if (this.agentDisplayName) headers["x-wxt-agent-display-name"] = this.agentDisplayName;
+    // Fetch header values are ByteStrings: send UTF-8 percent-encoded ASCII;
+    // the server decodes exactly once before NFKC/length validation.
+    if (this.clientName) headers["x-wxt-client-name"] = encodeURIComponent(this.clientName);
+    if (this.clientVersion) headers["x-wxt-client-version"] = this.clientVersion;
+    if (this.clientInstanceId) headers["x-wxt-client-instance-id"] = this.clientInstanceId;
     headers["x-wxt-invocation-channel"] = this.invocationChannel === "api" ? "http_api" : this.invocationChannel;
     if (init.auth !== false) headers.authorization = `Bearer ${this.accessToken}`;
     if (init.withOrg !== false && this.organizationId) headers["x-wxt-organization-id"] = this.organizationId;
@@ -251,11 +299,12 @@ export class XiezuoClient {
 
   private throwResponseError(response: Response, body: unknown): never {
     const error = (body && typeof body === "object" && "error" in body ? (body as { error: unknown }).error : undefined) as
-      { code?: string; message?: string; details?: unknown; requiredScopes?: string[] } | undefined;
+      { code?: string; message?: string; details?: unknown; requiredScopes?: string[]; facts?: unknown } | undefined;
     const code = error?.code ?? `HTTP_${response.status}`;
     const detail = error?.details !== undefined ? ` ${JSON.stringify(error.details)}` : "";
+    const facts = error?.facts !== undefined ? ` ${JSON.stringify(error.facts)}` : "";
     const requestId = response.headers.get("x-request-id") ?? undefined;
-    throw new XinzhiXiezuoError(code, `${code}（HTTP ${response.status}）${detail}${requestId ? ` requestId=${requestId}` : ""}`,
+    throw new XinzhiXiezuoError(code, `${code}（HTTP ${response.status}）${detail}${facts}${requestId ? ` requestId=${requestId}` : ""}`,
       { status: response.status, details: error?.details, requestId, body: body ?? undefined });
   }
 
@@ -336,6 +385,47 @@ export class XiezuoClient {
     return this.request<WorkflowStepStatesView>(`/objects/${encodeURIComponent(objectId)}/workflow-progress`, { query: { revision } });
   }
 
+  async getWorkflowTimeline(objectId: string, query: {
+    workflowRevision?: string; from?: string; to?: string; types?: string; limit?: number; cursor?: string;
+  } = {}): Promise<Record<string, unknown>> {
+    this.org();
+    return this.request<Record<string, unknown>>(`/objects/${encodeURIComponent(objectId)}/workflow-timeline`, { query });
+  }
+
+  async getWorkflowStepTimings(objectId: string, query: {
+    workflowRevision?: string; limit?: number; cursor?: string;
+  } = {}): Promise<Record<string, unknown>> {
+    this.org();
+    return this.request<Record<string, unknown>>(`/objects/${encodeURIComponent(objectId)}/workflow-step-timings`, { query });
+  }
+
+  async getTaskWorkflowIntelligence(input: {
+    objectId: string; workflowRevision?: string | null;
+  }): Promise<Record<string, unknown>> {
+    this.org();
+    return this.request<Record<string, unknown>>("/task-workflow-intelligence", {
+      query: { objectId: input.objectId, workflowRevision: input.workflowRevision ?? undefined },
+    });
+  }
+
+  async getTaskWorkflowIntelligenceSteps(input: {
+    objectId: string; workflowRevision?: string | null; snapshotToken: string;
+    query?: string; statusCode?: string; unregistered?: boolean; workPackageId?: string; leafOnly?: boolean;
+    limit?: number; cursor?: string;
+  }): Promise<Record<string, unknown>> {
+    this.org();
+    return this.request<Record<string, unknown>>("/task-workflow-intelligence/steps", {
+      query: {
+        objectId: input.objectId, workflowRevision: input.workflowRevision ?? undefined,
+        snapshotToken: input.snapshotToken, query: input.query, statusCode: input.statusCode,
+        unregistered: input.unregistered === undefined ? undefined : String(input.unregistered),
+        workPackageId: input.workPackageId,
+        leafOnly: input.leafOnly === undefined ? undefined : String(input.leafOnly),
+        limit: input.limit, cursor: input.cursor,
+      },
+    });
+  }
+
   async getSource(objectId: string, options: { revision?: string; category?: ContentCategory; start?: number; length?: number }): Promise<CollaborationSourceRangeView> {
     this.org();
     return this.request<CollaborationSourceRangeView>(`/objects/${encodeURIComponent(objectId)}/source`, {
@@ -373,6 +463,39 @@ export class XiezuoClient {
     return this.request<unknown>(`/operations/${encodeURIComponent(operationId)}`);
   }
 
+  async operationsCatalog(): Promise<CollaborationOperationsCatalogView> {
+    return this.request<CollaborationOperationsCatalogView>("/operations-catalog", { withOrg: false });
+  }
+
+  /** Run only a path supplied by the authenticated operation catalog; callers never pass arbitrary URLs. */
+  async apiRequest<T = unknown>(path: string, init: {
+    method?: string; query?: Record<string, string | number | undefined | null>; body?: unknown;
+  } = {}): Promise<T> {
+    return this.request<T>(path, init);
+  }
+
+  /** Read a raw text download (for example a report export) on an authorized public path.
+   * It shares auth, organization and retry handling with apiRequest but never JSON-parses
+   * the body, and keeps the exact bytes (including a CSV BOM) for file output. */
+  async apiText(path: string, init: {
+    method?: string; query?: Record<string, string | number | undefined | null>;
+  } = {}): Promise<{ text: string; bytes: Uint8Array; contentType: string | null; contentDisposition: string | null; captureId: string | null }> {
+    const response = await this.rawRequest(path, init);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
+    if (!response.ok) {
+      let body: unknown = null;
+      try { body = text ? JSON.parse(text) : null; } catch { body = null; }
+      this.throwResponseError(response, body);
+    }
+    return {
+      text, bytes,
+      contentType: response.headers.get("content-type"),
+      contentDisposition: response.headers.get("content-disposition"),
+      captureId: response.headers.get("x-wxt-capture-id"),
+    };
+  }
+
   /** Read all step index-level facts with exactly three batched reads for ordinary tasks:
    * workflow structure, workflow-progress, and the root object. Never downloads body text. */
   async show(taskId: string): Promise<ShowResult> {
@@ -399,6 +522,8 @@ export class XiezuoClient {
     if (state.headRevision && state.headRevision !== first.revision) continue;
     const root = await this.getObject(taskId);
     const byObject = new Map(state.steps.map(step => [step.objectId, step]));
+    const adoptions = new Map((state.contentAdoptions ?? []).map(adoption =>
+      [contentAdoptionKey(adoption.workflowObjectId, adoption.workflowRevision, adoption.placementId), adoption]));
     const dependencies = links.filter(link => link.kind === "DEPENDENCY")
       .map(link => ({ fromPlacementId: link.fromPlacementId, toPlacementId: link.toPlacementId, label: link.label }));
     const dependsOn = new Map<string, string[]>();
@@ -416,24 +541,35 @@ export class XiezuoClient {
           status: null,
           statusRaw: null, statusCode: null, semantic: null, statusLabel: null, availableStatuses: [],
           categories: step.content.categories ?? null, legacyBodyBytes: step.content.legacyBodyBytes,
-          progressUpdatedAt: null, progress: null, archived: null, deleted: null, pinBehind: null, missingState: true,
+          progressUpdatedAt: null, progress: null, blockedReason: null, blockedSince: null,
+          archived: null, deleted: null, pinBehind: null, contentAdoption: null, missingState: true,
           dependsOn: dependsOn.get(step.placementId) ?? [], actions: step.actions,
           ...(hintOverride ? { fieldHintsOverride: hintOverride } : {}) };
       }
+      const reportedAdoption = adoptions.get(contentAdoptionKey(first.objectId, first.revision, step.placementId));
+      const contentAdoption = reportedAdoption ?? (state.contentAdoptions === undefined
+        && step.pin.contentRevision !== current.contentRevision
+        ? { workflowObjectId: first.objectId, workflowRevision: first.revision,
+            placementId: step.placementId, objectId: step.pin.objectId,
+            adoptedContentRevision: step.pin.contentRevision, currentContentRevision: current.contentRevision,
+            state: "source-newer" as const, changedFields: [] }
+        : null);
       return { placementId: step.placementId, parentPlacementId: step.parentPlacementId, objectId: step.pin.objectId,
         name: current.name, pin: step.pin, currentContentRevision: current.contentRevision, controlRevision: current.controlRevision,
         status: current.status,
         statusRaw: current.statusRaw, statusCode: current.statusCode, semantic: current.semantic, statusLabel: current.statusLabel,
         availableStatuses: current.availableStatuses, categories: current.categories ?? step.content.categories ?? null,
         legacyBodyBytes: current.legacyBodyBytes, progressUpdatedAt: current.progressUpdatedAt, progress: current.progress,
-        archived: current.archived, deleted: current.deleted, pinBehind: step.pin.contentRevision !== current.contentRevision,
+        blockedReason: current.blockedReason ?? null, blockedSince: current.blockedSince ?? null,
+        archived: current.archived, deleted: current.deleted,
+        contentAdoption,
+        pinBehind: contentAdoption ? contentAdoption.state === "source-newer" : step.pin.contentRevision !== current.contentRevision,
         missingState: false, dependsOn: dependsOn.get(step.placementId) ?? [], actions: step.actions,
         ...(hintOverride ? { fieldHintsOverride: hintOverride } : {}) };
     });
     const rootPresentation = presentStatus(root.status, root.defaults);
     const warnings: string[] = [];
     if (stepViews.some(step => step.missingState)) warnings.push("部分步骤状态当前不可读或未进入进度读取范围；未看到不等于不存在。");
-    if (stepViews.some(step => step.pinBehind === true)) warnings.push("存在流程 pin 落后于当前正文的步骤；请按平台 guide 决定是否更新 pin。");
     const result: ShowResult = {
       schemaVersion: "xinzhi-xiezuo-show-v1",
       taskId,
@@ -512,14 +648,16 @@ export class XiezuoClient {
   private summarizeReadback(object: CollaborationObjectView): Record<string, unknown> {
     return { objectId: object.id, name: object.name, contentRevision: object.contentRevision,
       controlRevision: object.controlRevision, status: object.status, progress: object.progress,
-      progressUpdatedAt: object.progressUpdatedAt, archived: object.archived, deleted: object.deleted };
+      progressUpdatedAt: object.progressUpdatedAt, blockedReason: object.blockedReason ?? null,
+      blockedSince: object.blockedSince ?? null, archived: object.archived, deleted: object.deleted };
   }
 
-  private async progressCommand(stepId: string, text: string, status: string | undefined): Promise<StepWriteResult> {
+  private async progressCommand(stepId: string, text: string, status: string | undefined, blockedReason?: string): Promise<StepWriteResult> {
     await this.ensureWritableSchema();
     const object = await this.getObject(stepId);
     const selected = status === undefined ? undefined : resolveAvailableStatus(object.defaults, status);
-    const input = selected === undefined ? { text } : { status: selected.code, text };
+    const input = { ...(selected === undefined ? {} : { status: selected.code }), text,
+      ...(blockedReason === undefined ? {} : { blockedReason }) };
     const identity = newOperationIdentity();
     const result = await this.sendOperationCommand({ schemaVersion: "collaboration-command-v1", ...identity, kind: "progress",
       target: stepId, expected: { control: object.controlRevision }, input }, identity.operationId);
@@ -571,16 +709,16 @@ export class XiezuoClient {
     return this.semanticProgress(stepId, text, "cancelled");
   }
 
-  async stepProgress(stepId: string, input: { text: string; status?: string } | string): Promise<StepWriteResult> {
+  async stepProgress(stepId: string, input: { text: string; status?: string; blockedReason?: string } | string): Promise<StepWriteResult> {
     const value = typeof input === "string" ? { text: input } : input ?? { text: "" };
     const text = requireText(value.text);
-    return this.progressCommand(stepId, text, value.status);
+    return this.progressCommand(stepId, text, value.status, value.blockedReason);
   }
 
-  async stepStatus(stepId: string, input: { status: string; text: string }): Promise<StepWriteResult> {
+  async stepStatus(stepId: string, input: { status: string; text: string; blockedReason?: string }): Promise<StepWriteResult> {
     const text = requireText(input?.text);
     if (!input?.status) throw new XinzhiXiezuoError("STATUS_REQUIRED", "缺少 --status；可传当前可用状态码或状态语义（如 running/completed/cancelled）。");
-    return this.progressCommand(stepId, text, input.status);
+    return this.progressCommand(stepId, text, input.status, input.blockedReason);
   }
 
   private async categoryPayload(stepId: string, object: CollaborationObjectView, provided: readonly ContentCategory[],
@@ -632,14 +770,24 @@ export class XiezuoClient {
       const located = await this.locateStepPlacement(stepId, object, options.taskId);
       if (!located) throw new XinzhiXiezuoError("WORKFLOW_PLACEMENT_NOT_FOUND",
         "找不到该步骤所属的任务流程位置；请传入所属任务 objectId（--task）。");
-      const mutation = await this.patchWorkflow(located.taskId, { updateSteps: [{
+      let mutation = await this.patchWorkflow(located.taskId, { updateSteps: [{
         placementId: located.placement.placementId, categories: categoriesPayload, expectedContentRevision: object.contentRevision,
       }] });
-      const readback = await this.getObject(stepId);
-      const placement = mutation.workflow.steps.find(step => step.placementId === located.placement.placementId);
+      let readback = await this.getObject(stepId);
+      let placement = mutation.workflow.steps.find(step => step.placementId === located.placement.placementId);
+      // Editing content to the revision the source already has is a NO_CHANGE
+      // patch. --sync-pin still explicitly adopts that current revision; the
+      // same CAS path also covers a race where only the pin remained behind.
+      if (placement && placement.pin.contentRevision !== readback.contentRevision) {
+        mutation = await this.adoptWorkflowContent(located.taskId, [{
+          placementId: located.placement.placementId, contentRevision: readback.contentRevision,
+        }], { expectedWorkflowRevision: mutation.workflow.revision });
+        readback = await this.getObject(stepId);
+        placement = mutation.workflow.steps.find(step => step.placementId === located.placement.placementId);
+      }
       const pinBehind = placement ? placement.pin.contentRevision !== readback.contentRevision : null;
       const warnings: string[] = [];
-      if (pinBehind && placement) warnings.push(`流程 pin 仍指向旧正文版本（${placement.pin.contentRevision}）；当前正文为 ${readback.contentRevision}。`);
+      if (pinBehind && placement) warnings.push(`来源有新修订，当前流程未采用（placement ${placement.placementId}）。请显式运行 xiezuo workflow adopt-content 预览并采纳。`);
       return { operationId: mutation.operationId, result: mutation.result, readback: this.summarizeReadback(readback),
         contentRevision: readback.contentRevision, pinBehind,
         pin: placement ? { taskId: located.taskId, placementId: placement.placementId, contentRevision: placement.pin.contentRevision } : null,
@@ -660,7 +808,7 @@ export class XiezuoClient {
         const { placement, taskId } = located;
         pinBehind = placement.pin.contentRevision !== readback.contentRevision;
         pin = { taskId, placementId: placement.placementId, contentRevision: placement.pin.contentRevision };
-        if (pinBehind) warnings.push(`流程 pin 仍指向旧正文版本（${placement.pin.contentRevision}）；当前正文为 ${readback.contentRevision}。请按 guide 决定是否用 workflow 命令更新 pin。`);
+        if (pinBehind) warnings.push(`来源有新修订，当前流程未采用（placement ${placement.placementId}）。请显式运行 xiezuo workflow adopt-content 预览并采纳。`);
       }
     } catch { /* pin is advisory; read-back facts below remain authoritative */ }
     return { operationId: identity.operationId, result, readback: this.summarizeReadback(readback),
@@ -718,9 +866,110 @@ export class XiezuoClient {
     const result = await this.sendOperationCommand({ schemaVersion: "collaboration-command-v1", ...identity, kind: "workflow",
       target: taskId, expected: prepared.expected, input: prepared.input }, identity.operationId);
     const revision = result.workflow?.revision;
-    if (!revision) throw new XinzhiXiezuoError("INVALID_RESPONSE", "workflow/patch 回执缺少新 workflow revision。");
+    if (!revision) {
+      if (result.outcome === "NO_CHANGE") {
+        // A no-op patch has no new revision. Return the current head so callers
+        // such as `step content --sync-pin` can inspect the real pin state.
+        const workflow = await this.getWorkflow(taskId, { limit: 200 });
+        return { operationId: identity.operationId, result, workflow };
+      }
+      throw new XinzhiXiezuoError("INVALID_RESPONSE", "workflow/patch 回执缺少新 workflow revision。");
+    }
     const view = await this.getWorkflow(taskId, { revision, limit: 200 });
     return { operationId: identity.operationId, result, workflow: view };
+  }
+
+  /** Read-only preview data for explicit current-content adoption. */
+  async planWorkflowContentAdoption(taskId: string, options: {
+    placementIds?: string[]; all?: boolean; expectedWorkflowRevision?: string;
+  } = {}): Promise<WorkflowContentAdoptionPlan> {
+    if (!taskId?.trim()) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow adopt-content 需要任务 objectId。");
+    const requestedPlacementIds = options.placementIds ? [...new Set(options.placementIds)] : undefined;
+    if (options.all && requestedPlacementIds?.length) {
+      throw new XinzhiXiezuoError("ARGUMENT_ERROR", "--all 与 --placements 不能同时使用。");
+    }
+    if (!options.all && !requestedPlacementIds?.length) {
+      throw new XinzhiXiezuoError("ARGUMENT_ERROR", "请指定 --placements <placementId,...> 或 --all。");
+    }
+    await this.ensureWritableSchema();
+    let workflow: WorkflowView | undefined;
+    let state: WorkflowStepStatesView | undefined;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      workflow = await this.getWorkflow(taskId, { ...(options.expectedWorkflowRevision ? { revision: options.expectedWorkflowRevision } : {}), limit: 200 });
+      const loadedWorkflow = workflow;
+      const steps: WorkflowStepView[] = [...workflow.steps];
+      let page = workflow;
+      while (page.nextCursor && page.hasMoreVisible) {
+        page = await this.getWorkflow(taskId, { revision: workflow.revision, cursor: page.nextCursor, limit: 200 });
+        steps.push(...page.steps);
+      }
+      state = await this.getWorkflowProgress(taskId, workflow.revision);
+      const headMoved = Boolean(state.headRevision && state.headRevision !== workflow.revision);
+      if (headMoved && options.expectedWorkflowRevision) {
+        throw new XinzhiXiezuoError("WORKFLOW_CONFLICT", "expectedWorkflowRevision 已不是当前 workflow 头；请重新读取后再采纳。", { status: 409 });
+      }
+      if (headMoved) continue;
+      if (!Array.isArray(state.contentAdoptions)) {
+        throw new XinzhiXiezuoError("INVALID_RESPONSE", "当前服务端没有返回正文采用状态（contentAdoptions）；请先升级服务端或使用 xiezuo show 核对。");
+      }
+      if (state.contentAdoptions.some(adoption => typeof adoption.workflowObjectId !== "string" || !adoption.workflowObjectId
+        || typeof adoption.workflowRevision !== "string" || !adoption.workflowRevision)) {
+        throw new XinzhiXiezuoError("INVALID_RESPONSE", "contentAdoptions 缺少 workflowObjectId/workflowRevision，无法区分嵌套流程的 placement；请先升级服务端。");
+      }
+      const rootAdoptions = state.contentAdoptions.filter(adoption =>
+        adoption.workflowObjectId === loadedWorkflow.objectId && adoption.workflowRevision === loadedWorkflow.revision);
+      const order = new Map(steps.map((step, index) => [step.placementId, index]));
+      const names = new Map(steps.map(step => [step.placementId, step.content.currentName ?? step.content.name]));
+      const choices = options.all
+        ? rootAdoptions.filter(adoption => adoption.state === "source-newer")
+        : (requestedPlacementIds ?? []).map(id => rootAdoptions.find(adoption => adoption.placementId === id)
+            ?? (() => { throw new XinzhiXiezuoError("WORKFLOW_STEP_NOT_FOUND", `找不到流程步骤 ${id}。`); })());
+      const selected = choices.map(adoption => ({ ...adoption, name: names.get(adoption.placementId) ?? null }))
+        .sort((left, right) => (order.get(left.placementId) ?? Number.MAX_SAFE_INTEGER) - (order.get(right.placementId) ?? Number.MAX_SAFE_INTEGER));
+      const root = await this.getObject(taskId);
+      return { taskId, expectedWorkflowRevision: loadedWorkflow.revision, headRevision: state.headRevision ?? null,
+        expected: { control: root.controlRevision }, selected, contentAdoptions: rootAdoptions };
+    }
+    throw new XinzhiXiezuoError("WORKFLOW_CONFLICT", "读取期间流程结构连续变化；请稍后重新执行 xiezuo show。", { status: 409 });
+  }
+
+  /** Explicitly move selected placement pins to their current source content. */
+  async adoptWorkflowContent(taskId: string, targets: WorkflowContentAdoptionTarget[], options: {
+    expectedWorkflowRevision?: string; note?: string;
+  } = {}): Promise<WorkflowMutationResult> {
+    if (!taskId?.trim()) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow adopt-content 需要任务 objectId。");
+    if (!targets.length) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "没有要采纳的 placement。");
+    await this.ensureWritableSchema();
+    const expectedWorkflowRevision = options.expectedWorkflowRevision
+      ?? (await this.getWorkflow(taskId, { limit: 200 })).revision;
+    const root = await this.getObject(taskId);
+    const identity = newOperationIdentity();
+    const result = await this.sendOperationCommand({
+      schemaVersion: "collaboration-command-v1", ...identity, kind: "workflow",
+      target: taskId, expected: { control: root.controlRevision },
+      input: { action: "adopt-content", expectedWorkflowRevision,
+        placements: targets.map(target => ({ placementId: target.placementId, contentRevision: target.contentRevision })),
+        ...(options.note ? { note: options.note } : {}) },
+    }, identity.operationId);
+    let revision = result.workflow?.revision;
+    if (!revision) {
+      if (result.outcome !== "NO_CHANGE") throw new XinzhiXiezuoError("INVALID_RESPONSE", "workflow/adopt-content 回执缺少新 workflow revision。");
+      const current = await this.getWorkflow(taskId, { limit: 200 });
+      return { operationId: identity.operationId, result, workflow: current };
+    }
+    const view = await this.getWorkflow(taskId, { revision, limit: 200 });
+    return { operationId: identity.operationId, result, workflow: view };
+  }
+
+  /** Send one standard workflow command with explicit target/input and return its receipt (no readback). */
+  async workflowOperation(target: string, input: Record<string, unknown>, expected: { control: string }):
+    Promise<{ operationId: string; result: CollaborationResult }> {
+    if (!target?.trim()) throw new XinzhiXiezuoError("ARGUMENT_ERROR", "workflow 命令需要任务 objectId。");
+    await this.ensureWritableSchema();
+    const identity = newOperationIdentity();
+    const result = await this.sendOperationCommand({ schemaVersion: "collaboration-command-v1", ...identity, kind: "workflow",
+      target, expected, input }, identity.operationId);
+    return { operationId: identity.operationId, result };
   }
 
   /** Low-level namespace matching the documented high-level lifecycle names. */
@@ -740,5 +989,6 @@ export class XiezuoClient {
   readonly workflow = {
     create: (draft: Record<string, unknown>, note = "") => this.createWorkflow(draft, note),
     patch: (taskId: string, patch: Record<string, unknown>) => this.patchWorkflow(taskId, patch),
+    operation: (target: string, input: Record<string, unknown>, expected: { control: string }) => this.workflowOperation(target, input, expected),
   };
 }

@@ -16,11 +16,12 @@
 // Usage: node opensource/scripts/verify-open-source.mjs [--release] [--no-pack] [--json]
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { scanPublicFiles } from "./scan-public-files.mjs";
 import { checkPackageContents } from "./check-package-contents.mjs";
+import { describeHashConflicts, readReleasedArtifacts, sameVersionHashConflicts } from "./release-guard.mjs";
 
 export const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const CONFIG_PATH = join(ROOT, "opensource/open-source-config.json");
@@ -35,6 +36,15 @@ const args = process.argv.slice(2);
 const RELEASE = args.includes("--release");
 const NO_PACK = args.includes("--no-pack");
 const JSON_OUTPUT = args.includes("--json");
+
+function locateAigRoot() {
+  const index = args.indexOf("--aig-root");
+  const explicit = index >= 0 ? args[index + 1] : process.env.XINZHI_AIG_ROOT;
+  if (explicit) return resolve(explicit);
+  const candidate = resolve(ROOT, "..");
+  return existsSync(join(candidate, "packages/contracts/src/collaboration-local-tools-files.ts")) ? candidate : null;
+}
+const AIG_ROOT = locateAigRoot();
 
 const results = [];
 const record = (status, id, detail) => results.push({ status, id, detail });
@@ -202,6 +212,33 @@ function checkDocs() {
   }
 }
 
+// BUG-02 release-side gate: same version must keep the same artifact hashes.
+function checkReleasedVersionHashes() {
+  if (!AIG_ROOT) {
+    record("pass", "release.same-version-hash", "不在 AIGongZuoTai checkout（未传 --aig-root / XINZHI_AIG_ROOT）：跳过内部候选指纹对照；发布时必须在 AIGongZuoTai 内重跑");
+    return;
+  }
+  const contract = readIfExists(join(AIG_ROOT, "packages/contracts/src/collaboration-local-tools-files.ts")) ?? "";
+  const files = [...contract.matchAll(/name:\s*"([^"]+)"[\s\S]{0,240}?sha256:\s*"([a-f0-9]{64})"/gu)]
+    .map((match) => ({ name: match[1], sha256: match[2].toLowerCase() }));
+  const version = config.publicPackages.cli.version;
+  if (files.length === 0) {
+    record("fail", "release.same-version-hash", "无法从 collaboration-local-tools-files.ts 读取候选制品指纹");
+    return;
+  }
+  let conflicts;
+  try {
+    conflicts = sameVersionHashConflicts(readReleasedArtifacts(ROOT), version, files);
+  } catch (error) {
+    record("fail", "release.same-version-hash", `读取已发布指纹账本失败：${error.message}`);
+    return;
+  }
+  check(conflicts.length === 0, "release.same-version-hash",
+    conflicts.length === 0
+      ? `${version} 的候选制品与已发布指纹一致（或为新版本）`
+      : describeHashConflicts(version, conflicts).join("；"));
+}
+
 function checkWorkflow() {
   const rel = config.publication.workflowTemplate;
   const text = readIfExists(join(ROOT, rel));
@@ -243,6 +280,7 @@ function main() {
   for (const [key, spec] of Object.entries(config.publicPackages)) checkPackageMetadata(key, spec);
   checkLegalFiles();
   checkDocs();
+  if (RELEASE) checkReleasedVersionHashes();
   checkWorkflow();
 
   const scan = scanPublicFiles();
