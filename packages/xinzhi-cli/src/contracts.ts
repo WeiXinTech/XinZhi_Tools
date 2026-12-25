@@ -143,6 +143,8 @@ export interface WorkflowStepStateView {
   legacyBodyBytes: number;
   progressUpdatedAt: string | null;
   progress: string;
+  blockedReason?: string | null;
+  blockedSince?: string | null;
   archived: boolean;
   deleted: boolean;
 }
@@ -155,6 +157,21 @@ export interface WorkflowStepStatesView {
   headRevision?: string | null;
   capturedAt: string;
   steps: WorkflowStepStateView[];
+  /** Placement-level source content adoption state (newer servers). */
+  contentAdoptions?: WorkflowContentAdoptionView[];
+}
+
+export type WorkflowContentAdoptionField = "name" | "summary" | "body" | ContentCategory;
+
+export interface WorkflowContentAdoptionView {
+  workflowObjectId: string;
+  workflowRevision: string;
+  placementId: string;
+  objectId: string;
+  adoptedContentRevision: string;
+  currentContentRevision: string;
+  state: "adopted" | "source-newer";
+  changedFields: WorkflowContentAdoptionField[];
 }
 
 export interface CollaborationObjectView {
@@ -213,6 +230,22 @@ export interface CollaborationResult {
   createdSteps?: { placementId: string; objectId: string; contentRevision: string }[];
   createdObjects?: { sourceObjectId: string; objectId: string; contentRevision: string }[];
   taskBriefReview?: { taskObjectIds: string[] };
+  warnings?: { code: string; objectId?: string; placementId?: string; message: string }[];
+  adoptionPreview?: {
+    structureMode: "KEEP" | "APPLY"; wouldCreateSteps?: number;
+    warnings?: { code: string; objectId?: string; placementId?: string; message: string }[];
+    previewToken: string; previewDigest: string; [key: string]: unknown;
+  };
+  ownershipRepairPreview?: {
+    schemaVersion: string; expectedWorkflowRevision: string; workflowVersionAfter: number;
+    placements: { placementId: string; oldObjectId: string; ownerObjectId: string; [key: string]: unknown }[];
+    previewToken: string; previewDigest: string; [key: string]: unknown;
+  };
+  ownershipRepair?: {
+    schemaVersion: string; workflowRevisionAfter: string;
+    placements: { placementId: string; oldObjectId: string; newObjectId: string; ownerObjectId: string; [key: string]: unknown }[];
+    [key: string]: unknown;
+  };
   [key: string]: unknown;
 }
 
